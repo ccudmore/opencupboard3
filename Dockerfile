@@ -6,8 +6,10 @@ ARG NODE_VERSION=24
 
 FROM node:${NODE_VERSION}-alpine AS base
 WORKDIR /app
-# Needed by the Prisma CLI (db push) on Alpine
-RUN apk add --no-cache openssl
+# Pick up Alpine security fixes released since the node image was built (the image scan fails
+# on fixed HIGH/CRITICAL findings, e.g. busybox), then add what the Prisma CLI (db push) needs
+RUN apk upgrade --no-cache \
+ && apk add --no-cache openssl
 
 # --- All dependencies (incl. dev) + Prisma client generation ---
 FROM base AS deps
