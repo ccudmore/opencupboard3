@@ -2,7 +2,7 @@ import { fail } from "@sveltejs/kit";
 import { z } from "zod";
 import prisma from "#lib/prisma.ts";
 import { EventStatus, VolunteerAssignmentsStatus } from "#prisma/enums";
-import { rolesFor } from "#lib/volunteerRoles.ts";
+import { rolesFor, roleIdByName } from "#lib/server/eventConfig.ts";
 import {
   buildAssignmentEmail,
   sendAssignmentEmail,
@@ -35,8 +35,11 @@ function handleError(err: unknown) {
 }
 
 /** The role must be one of the roles for that kind of event. Kinds with no roles take no role. */
-function checkRole(eventType: string, role: string): string | null {
-  const allowed = rolesFor(eventType);
+async function checkRole(
+  eventType: string,
+  role: string,
+): Promise<string | null> {
+  const allowed = await rolesFor(eventType);
   if (allowed.length === 0)
     return role === "" ? null : `${eventType} events have no roles.`;
   return allowed.includes(role) ? null : "Choose a role for this event.";
@@ -66,7 +69,11 @@ export async function createAssignment(
       }),
       prisma.event.findUnique({
         where: { id: eventId },
-        select: { id: true, type: true, status: true },
+        select: {
+          id: true,
+          status: true,
+          category: { select: { name: true } },
+        },
       }),
     ]);
     if (!volunteer)
@@ -74,14 +81,14 @@ export async function createAssignment(
     if (!event || event.status !== EventStatus.ACTIVE)
       return fail(409, { message: "That event is not available." });
 
-    const roleProblem = checkRole(event.type, role);
+    const roleProblem = await checkRole(event.category.name, role);
     if (roleProblem) return fail(400, { message: roleProblem });
 
     const assignment = await prisma.volunteerAssignments.create({
       data: {
         volunteerId,
         eventId,
-        eventRole: role,
+        roleId: await roleIdByName(role),
         status: VolunteerAssignmentsStatus.ACTIVE,
         createdBy: userId,
       },
@@ -112,19 +119,22 @@ export async function updateAssignment(
   try {
     const assignment = await prisma.volunteerAssignments.findFirst({
       where: { id: assignmentId, volunteerId },
-      include: { event: { select: { type: true } } },
+      include: {
+        event: { select: { category: { select: { name: true } } } },
+        role: { select: { name: true } },
+      },
     });
     if (!assignment) return fail(404, { message: "Assignment not found." });
 
     // A role saved earlier that is no longer in the list can stay as it is, but can't be chosen again
-    if (role !== assignment.eventRole) {
-      const roleProblem = checkRole(assignment.event.type, role);
+    if (role !== (assignment.role?.name ?? "")) {
+      const roleProblem = await checkRole(assignment.event.category.name, role);
       if (roleProblem) return fail(400, { message: roleProblem });
     }
 
     await prisma.volunteerAssignments.update({
       where: { id: assignment.id },
-      data: { status, eventRole: role },
+      data: { status, roleId: await roleIdByName(role) },
     });
     return { ok: true };
   } catch (err) {

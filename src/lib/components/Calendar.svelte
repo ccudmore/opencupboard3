@@ -68,6 +68,8 @@
 		roles?: string[];
 		/** false: can't be added here (and its events can only have their volunteers changed). */
 		creatable?: boolean;
+		/** Not used for new events any more: its existing events still show and can be changed or deleted. */
+		inactive?: boolean;
 		/** Where this kind of event is managed, if not here. */
 		href?: string;
 		/** Said when adding an event, for a category that can't be added here. */
@@ -298,12 +300,12 @@
 	};
 
 	/* ---------- what the current mode allows ---------- */
-	const canAdd = $derived(mode === 'full' && categories.some((c) => c.creatable !== false));
+	const canAdd = $derived(mode === 'full' && categories.some((c) => c.creatable !== false && !c.inactive));
 	const canDelete = $derived(mode === 'full');
 	const canEdit = $derived(mode === 'full' || (mode === 'volunteers' && volunteers.length > 0));
 	const catOf = (name: string) => categories.find((c) => c.name === name);
 	/** Categories that can be added here (service dates are made on their own page). */
-	const creatable = $derived(categories.filter((c) => c.creatable !== false));
+	const creatable = $derived(categories.filter((c) => c.creatable !== false && !c.inactive));
 	/** For these events only the volunteers can change here. */
 	const volunteersOnly = (ev?: CalendarEvent) => mode === 'volunteers' || (!!ev && catOf(ev.category)?.creatable === false);
 	const canEditEv = (ev: CalendarEvent) => canEdit && !ev.readonly;
@@ -1209,7 +1211,7 @@
 				{#if categories.length}
 						<Label class="space-y-1">
 							<span>Type of event</span>
-							<Select items={creatable.map((c) => ({ name: c.name, value: c.name }))} bind:value={draft.category} onchange={pruneRoles} />
+							<Select items={[...creatable, ...(catOf(draft.category)?.inactive ? [catOf(draft.category)!] : [])].map((c) => ({ name: c.inactive ? `${c.name} (no longer used)` : c.name, value: c.name }))} bind:value={draft.category} onchange={pruneRoles} />
 						</Label>
 					{/if}
 					{:else if editing}

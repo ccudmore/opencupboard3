@@ -19,7 +19,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
       id: true,
       firstName: true,
       lastName: true,
-      skills: true,
+      skills: { select: { role: { select: { name: true } } } },
       status: true,
     },
   });
@@ -44,13 +44,21 @@ export const load: PageServerLoad = async ({ locals, url }) => {
         status: { not: "CANCELLED" },
         event: { status: EventStatus.ACTIVE },
       },
-      include: { event: { include: { location: { select: { name: true } } } } },
+      include: {
+        role: { select: { name: true } },
+        event: {
+          include: {
+            category: { select: { name: true } },
+            location: { select: { name: true } },
+          },
+        },
+      },
     })
   ).map((a) => ({
     id: a.id,
-    title: a.event.title ?? a.event.type,
-    type: a.event.type,
-    role: a.eventRole,
+    title: a.event.title ?? a.event.category.name,
+    type: a.event.category.name,
+    role: a.role?.name ?? "",
     status: a.status,
     note: a.event.note,
     startTime: a.event.startTime,
@@ -67,11 +75,14 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     .slice(0, PAST_LIMIT);
 
   // An archived volunteer who still signs in (they have another role) sees their history but no open shifts
+  const skills = volunteer.skills.map((s) => s.role.name);
   const openShifts =
-    volunteer.status === "ARCHIVED" ? [] : await openShiftsFor(volunteer);
+    volunteer.status === "ARCHIVED"
+      ? []
+      : await openShiftsFor({ id: volunteer.id, skills });
 
   return {
-    volunteer,
+    volunteer: { ...volunteer, skills },
     upcoming,
     past,
     openShifts,

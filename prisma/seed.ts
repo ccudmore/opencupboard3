@@ -269,7 +269,7 @@ async function main() {
   const extraEvents = [
     {
       id: "sample-sorting-1",
-      type: "Sorting",
+      type: "Inventory",
       title: "Inventory",
       start: at(9, 10),
       end: at(9, 12),
@@ -292,7 +292,7 @@ async function main() {
       update: {},
       create: {
         id: e.id,
-        type: e.type,
+        category: { connect: { name: e.type } },
         status: EventStatus.ACTIVE,
         title: e.title,
         startTime: e.start,

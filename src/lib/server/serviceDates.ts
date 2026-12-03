@@ -9,7 +9,7 @@ import {
   VolunteerAssignmentsStatus,
 } from "#prisma/enums";
 import { calculateNextServiceDate } from "#lib/utils.ts";
-import { rolesFor } from "#lib/volunteerRoles.ts";
+import { categoryIdByName, rolesFor, roleIdByName } from "#lib/server/eventConfig.ts";
 import { zonedParts, zonedToDate } from "#lib/timezone.ts";
 import { notifyAssignment } from "#lib/server/shifts.ts";
 
@@ -76,14 +76,14 @@ export async function loadServiceDates(showPast: boolean, timeZone: string) {
 
   const events = await prisma.event.findMany({
     where: {
-      type: SERVICE_TYPE,
+      category: { name: SERVICE_TYPE },
       ...(showPast ? {} : { startTime: { gte: startOfToday } }),
     },
     orderBy: { startTime: "asc" },
     take: 400,
     include: {
       location: { select: { id: true, name: true } },
-      needs: true,
+      needs: { include: { role: { select: { name: true } } } },
       appointments: {
         orderBy: { startTime: "asc" },
         include: {
@@ -115,13 +115,14 @@ export async function loadServiceDates(showPast: boolean, timeZone: string) {
         where: { status: { not: VolunteerAssignmentsStatus.CANCELLED } },
         include: {
           volunteer: { select: { id: true, firstName: true, lastName: true } },
+          role: { select: { name: true } },
         },
       },
     },
   });
 
   const now = new Date();
-  const roles = rolesFor(SERVICE_TYPE);
+  const roles = await rolesFor(SERVICE_TYPE);
 
   const services = events.map((e) => {
     const local = zonedParts(e.startTime, timeZone);
@@ -169,16 +170,16 @@ export async function loadServiceDates(showPast: boolean, timeZone: string) {
       },
       roles: roles.map((role) => ({
         role,
-        required: e.needs.find((n) => n.role === role)?.count ?? 0,
+        required: e.needs.find((n) => n.role.name === role)?.count ?? 0,
         filled: e.volunteers.filter(
-          (v) => v.eventRole === role && HOLDS_SPOT.includes(v.status),
+          (v) => v.role?.name === role && HOLDS_SPOT.includes(v.status),
         ).length,
       })),
       volunteers: e.volunteers.map((v) => ({
         assignmentId: v.id,
         volunteerId: v.volunteerId,
         name: `${v.volunteer.firstName} ${v.volunteer.lastName}`.trim(),
-        role: v.eventRole,
+        role: v.role?.name ?? "",
         status: v.status,
       })),
     };
@@ -186,7 +187,7 @@ export async function loadServiceDates(showPast: boolean, timeZone: string) {
 
   // Every day that has a service date, for the date picker (a light query: past ones too)
   const all = await prisma.event.findMany({
-    where: { type: SERVICE_TYPE, status: EventStatus.ACTIVE },
+    where: { category: { name: SERVICE_TYPE }, status: EventStatus.ACTIVE },
     select: { startTime: true },
   });
   const markedDates = [
@@ -255,7 +256,7 @@ export async function createServiceDate(
 
   const event = await prisma.event.create({
     data: {
-      type: SERVICE_TYPE,
+      categoryId: await categoryIdByName(SERVICE_TYPE),
       title: d.title,
       startTime: d.start,
       endTime: d.end,
@@ -279,7 +280,7 @@ export async function updateServiceDate(
     return fail(400, "That site does not exist.");
 
   const event = await prisma.event.findFirst({
-    where: { id: eventId, type: SERVICE_TYPE },
+    where: { id: eventId, category: { name: SERVICE_TYPE } },
     select: { id: true },
   });
   if (!event) return fail(404, "That service date no longer exists.");
@@ -309,7 +310,7 @@ export async function setServiceDateStatus(
   status: "ACTIVE" | "CANCELLED",
 ): Promise<Result> {
   const { count } = await prisma.event.updateMany({
-    where: { id: eventId, type: SERVICE_TYPE },
+    where: { id: eventId, category: { name: SERVICE_TYPE } },
     data: { status },
   });
   return count === 0
@@ -356,7 +357,7 @@ export async function addAppointments(
   const { startClock, count, lengthMinutes, everyMinutes } = parsed.data;
 
   const event = await prisma.event.findFirst({
-    where: { id: eventId, type: SERVICE_TYPE },
+    where: { id: eventId, category: { name: SERVICE_TYPE } },
     include: { appointments: { select: { startTime: true } } },
   });
   if (!event) return fail(404, "That service date no longer exists.");
@@ -563,13 +564,13 @@ export async function searchVolunteersForRole(
   role: string,
   term: string,
 ) {
-  if (!rolesFor(SERVICE_TYPE).includes(role))
+  if (!(await rolesFor(SERVICE_TYPE)).includes(role))
     return fail(400, "Choose a role.");
   const q = term.trim();
   const volunteers = await prisma.volunteer.findMany({
     where: {
       status: "ACTIVE",
-      skills: { has: role },
+      skills: { some: { role: { name: role } } },
       assignments: {
         none: {
           eventId,
@@ -603,23 +604,23 @@ export async function addVolunteerToService(
   role: string,
   userId: string | undefined,
 ): Promise<Result<{ assignmentId: string }>> {
-  if (!rolesFor(SERVICE_TYPE).includes(role))
+  if (!(await rolesFor(SERVICE_TYPE)).includes(role))
     return fail(400, "Choose a role.");
 
   const [event, volunteer] = await Promise.all([
     prisma.event.findFirst({
-      where: { id: eventId, type: SERVICE_TYPE },
+      where: { id: eventId, category: { name: SERVICE_TYPE } },
       select: { status: true },
     }),
     prisma.volunteer.findUnique({
       where: { id: volunteerId },
-      select: { skills: true },
+      select: { skills: { select: { role: { select: { name: true } } } } },
     }),
   ]);
   if (!event || event.status !== EventStatus.ACTIVE)
     return fail(409, "That service date is not available.");
   if (!volunteer) return fail(404, "Volunteer not found.");
-  if (!volunteer.skills.includes(role))
+  if (!volunteer.skills.some((s) => s.role.name === role))
     return fail(403, `That volunteer doesn't have the ${role} skill.`);
 
   try {
@@ -634,7 +635,7 @@ export async function addVolunteerToService(
         where: { id: existing.id },
         data: {
           status: VolunteerAssignmentsStatus.ACTIVE,
-          eventRole: role,
+          roleId: await roleIdByName(role),
           createdBy: userId,
         },
       });
@@ -645,7 +646,7 @@ export async function addVolunteerToService(
       data: {
         volunteerId,
         eventId,
-        eventRole: role,
+        roleId: await roleIdByName(role),
         status: VolunteerAssignmentsStatus.ACTIVE,
         createdBy: userId,
       },
@@ -689,7 +690,7 @@ export async function duplicateServiceDate(
   userId: string | undefined,
 ): Promise<Result<{ id: string }>> {
   const source = await prisma.event.findFirst({
-    where: { id: sourceId, type: SERVICE_TYPE },
+    where: { id: sourceId, category: { name: SERVICE_TYPE } },
     include: { needs: true, appointments: true },
   });
   if (!source) return fail(404, "That service date no longer exists.");
@@ -710,7 +711,7 @@ export async function duplicateServiceDate(
     const id = await prisma.$transaction(async (tx) => {
       const event = await tx.event.create({
         data: {
-          type: SERVICE_TYPE,
+          categoryId: source.categoryId,
           title:
             d.title === SERVICE_TYPE ? (source.title ?? SERVICE_TYPE) : d.title,
           startTime: d.start,
@@ -725,7 +726,7 @@ export async function duplicateServiceDate(
         await tx.eventVolunteerNeed.createMany({
           data: source.needs.map((n) => ({
             eventId: event.id,
-            role: n.role,
+            roleId: n.roleId,
             count: n.count,
           })),
         });

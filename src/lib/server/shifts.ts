@@ -3,7 +3,7 @@ import { Prisma } from "#prisma/client";
 import { EventStatus, VolunteerAssignmentsStatus } from "#prisma/enums";
 import prisma from "#lib/prisma.ts";
 import { TIMEZONE, ALLOW_VOLUNTEER_OVERBOOKING } from "$app/env/private";
-import { rolesFor } from "#lib/volunteerRoles.ts";
+import { getRoleMap, rolesFor } from "#lib/server/eventConfig.ts";
 import { notifyPermission, notifyVolunteer } from "#lib/server/notifications.ts";
 
 /**
@@ -40,8 +40,15 @@ export async function notifyAssignment(
   const a = await prisma.volunteerAssignments.findUnique({
     where: { id: assignmentId },
     include: {
-      event: { select: { title: true, type: true, startTime: true } },
+      event: {
+        select: {
+          title: true,
+          startTime: true,
+          category: { select: { name: true } },
+        },
+      },
       volunteer: { select: { id: true, firstName: true, lastName: true } },
+      role: { select: { name: true } },
     },
   });
   if (!a) return;
@@ -51,7 +58,7 @@ export async function notifyAssignment(
     timeStyle: "short",
     timeZone: TIMEZONE || "America/Toronto"
   }).format(a.event.startTime);
-  const what = `${a.event.title ?? a.event.type}${a.eventRole ? ` as ${a.eventRole}` : ""}`;
+  const what = `${a.event.title ?? a.event.category.name}${a.role ? ` as ${a.role.name}` : ""}`;
   const name = `${a.volunteer.firstName} ${a.volunteer.lastName}`.trim();
 
   if (kind === "signup") {
@@ -85,7 +92,7 @@ export async function notifyAssignment(
 
 // ---------------------------------------------------------------- what volunteers see
 
-/** Upcoming shift spots this volunteer could sign up for. */
+/** Upcoming shift spots this volunteer could sign up for. `skills` are the names of their roles. */
 export async function openShiftsFor(volunteer: {
   id: string;
   skills: string[];
@@ -96,13 +103,19 @@ export async function openShiftsFor(volunteer: {
     where: {
       status: EventStatus.ACTIVE,
       startTime: { gt: new Date() },
-      needs: { some: { role: { in: volunteer.skills }, count: { gt: 0 } } },
+      needs: {
+        some: { role: { name: { in: volunteer.skills } }, count: { gt: 0 } },
+      },
     },
     include: {
+      category: { select: { name: true } },
       location: { select: { name: true } },
-      needs: { where: { role: { in: volunteer.skills }, count: { gt: 0 } } },
+      needs: {
+        where: { role: { name: { in: volunteer.skills } }, count: { gt: 0 } },
+        include: { role: { select: { name: true } } },
+      },
       volunteers: {
-        select: { volunteerId: true, eventRole: true, status: true },
+        select: { volunteerId: true, roleId: true, status: true },
       },
     },
     orderBy: { startTime: "asc" },
@@ -120,9 +133,9 @@ export async function openShiftsFor(volunteer: {
     const spots = e.needs
       .map((n) => {
         const taken = e.volunteers.filter(
-          (a) => a.eventRole === n.role && HOLDS_SPOT.includes(a.status),
+          (a) => a.roleId === n.roleId && HOLDS_SPOT.includes(a.status),
         ).length;
-        return { role: n.role, required: n.count, remaining: n.count - taken };
+        return { role: n.role.name, required: n.count, remaining: n.count - taken };
       })
       // with overbooking allowed, a role with a need stays open however many have signed up
       .filter((s) => ALLOW_VOLUNTEER_OVERBOOKING || s.remaining > 0);
@@ -130,8 +143,8 @@ export async function openShiftsFor(volunteer: {
 
     out.push({
       id: e.id,
-      title: e.title ?? e.type,
-      type: e.type,
+      title: e.title ?? e.category.name,
+      type: e.category.name,
       note: e.note,
       startTime: e.startTime,
       endTime: e.endTime,
@@ -154,7 +167,10 @@ export async function signUp(
       async (tx): Promise<Result<{ assignmentId: string }>> => {
         const volunteer = await tx.volunteer.findUnique({
           where: { id: volunteerId },
-          select: { skills: true, status: true },
+          select: {
+            status: true,
+            skills: { select: { role: { select: { name: true } } } },
+          },
         });
         if (!volunteer) return fail(404, "Volunteer not found.");
         if (volunteer.status === "ARCHIVED")
@@ -162,7 +178,7 @@ export async function signUp(
             403,
             "Your volunteer profile is archived. Ask a volunteer coordinator.",
           );
-        if (!volunteer.skills.includes(role))
+        if (!volunteer.skills.some((s) => s.role.name === role))
           return fail(
             403,
             `You don't have the ${role} skill. Ask a volunteer coordinator.`,
@@ -170,7 +186,7 @@ export async function signUp(
 
         const event = await tx.event.findUnique({
           where: { id: eventId },
-          include: { needs: { where: { role } }, volunteers: true },
+          include: { needs: { where: { role: { name: role } } }, volunteers: true },
         });
         if (
           !event ||
@@ -187,14 +203,14 @@ export async function signUp(
 
         if (existing && existing.status !== "CANCELLED") return fail(409, "You are already signed up for this shift.");
 
-        const taken = event.volunteers.filter((a) => a.eventRole === role && HOLDS_SPOT.includes(a.status)).length;
+        const taken = event.volunteers.filter((a) => a.roleId === need.roleId && HOLDS_SPOT.includes(a.status)).length;
 
         if (!ALLOW_VOLUNTEER_OVERBOOKING && taken >= need.count) return fail(409, "Sorry, all the spots for that role were just taken.");
 
         if (existing) {
           await tx.volunteerAssignments.update({
             where: { id: existing.id },
-            data: { status: "PENDING", eventRole: role, createdBy: userId },
+            data: { status: "PENDING", roleId: need.roleId, createdBy: userId },
           });
           return { ok: true, assignmentId: existing.id };
         }
@@ -202,7 +218,7 @@ export async function signUp(
           data: {
             volunteerId,
             eventId,
-            eventRole: role,
+            roleId: need.roleId,
             status: "PENDING",
             createdBy: userId,
           },
@@ -273,27 +289,35 @@ export async function setNeeds(
 ): Promise<Result> {
   const event = await prisma.event.findUnique({
     where: { id: eventId },
-    select: { type: true },
+    select: { category: { select: { name: true } } },
   });
   if (!event) return fail(404, "Event not found.");
+  const type = event.category.name;
 
-  const allowed = rolesFor(event.type);
+  const allowed = await rolesFor(type);
   const entries: { role: string; count: number }[] = [];
   for (const [role, raw] of Object.entries(counts)) {
     if (!allowed.includes(role))
-      return fail(400, `${role} is not a role for ${event.type} events.`);
+      return fail(400, `${role} is not a role for ${type} events.`);
     const count = Math.floor(Number(raw));
     if (!Number.isFinite(count) || count < 0 || count > MAX_NEED)
       return fail(400, `Use a number from 0 to ${MAX_NEED}.`);
     entries.push({ role, count });
   }
 
+  const roles = await prisma.eventRole.findMany({
+    where: { name: { in: entries.map((e) => e.role) } },
+    select: { id: true, name: true },
+  });
+  const idOf = new Map(roles.map((r) => [r.name, r.id]));
   await prisma.$transaction([
     prisma.eventVolunteerNeed.deleteMany({
-      where: { eventId, role: { in: entries.map((e) => e.role) } },
+      where: { eventId, role: { name: { in: entries.map((e) => e.role) } } },
     }),
     prisma.eventVolunteerNeed.createMany({
-      data: entries.filter((e) => e.count > 0).map((e) => ({ eventId, ...e })),
+      data: entries
+        .filter((e) => e.count > 0)
+        .map((e) => ({ eventId, roleId: idOf.get(e.role)!, count: e.count })),
     }),
   ]);
   return { ok: true };
@@ -307,13 +331,20 @@ export async function shiftBoard() {
   const events = await prisma.event.findMany({
     where: { status: EventStatus.ACTIVE, startTime: { gte: startOfToday } },
     include: {
+      category: { select: { name: true } },
       location: { select: { name: true } },
-      needs: true,
+      needs: { include: { role: { select: { name: true } } } },
       volunteers: {
         where: { status: { in: HOLDS_SPOT } },
         include: {
+          role: { select: { name: true } },
           volunteer: {
-            select: { id: true, firstName: true, lastName: true, skills: true },
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              skills: { select: { roleId: true } },
+            },
           },
         },
       },
@@ -322,33 +353,36 @@ export async function shiftBoard() {
     take: 150,
   });
 
+  const roleMap = await getRoleMap();
+  const rolesOf = (type: string) => roleMap.get(type) ?? [];
+
   return events
-    .filter((e) => rolesFor(e.type).length > 0)
+    .filter((e) => rolesOf(e.category.name).length > 0)
     .map((e) => ({
       id: e.id,
-      title: e.title ?? e.type,
-      type: e.type,
+      title: e.title ?? e.category.name,
+      type: e.category.name,
       startTime: e.startTime,
       endTime: e.endTime,
       location: eventPlace(e),
-      roles: rolesFor(e.type).map((role) => ({
+      roles: rolesOf(e.category.name).map((role) => ({
         role,
-        required: e.needs.find((n) => n.role === role)?.count ?? 0,
+        required: e.needs.find((n) => n.role.name === role)?.count ?? 0,
         filled: e.volunteers.filter(
-          (a) => a.eventRole === role && a.status !== "PENDING",
+          (a) => a.role?.name === role && a.status !== "PENDING",
         ).length,
         pending: e.volunteers.filter(
-          (a) => a.eventRole === role && a.status === "PENDING",
+          (a) => a.role?.name === role && a.status === "PENDING",
         ).length,
       })),
       pending: e.volunteers
         .filter((a) => a.status === "PENDING")
         .map((a) => ({
           id: a.id,
-          role: a.eventRole,
+          role: a.role?.name ?? "",
           volunteer: `${a.volunteer.firstName} ${a.volunteer.lastName}`.trim(),
           volunteerId: a.volunteer.id,
-          hasSkill: a.volunteer.skills.includes(a.eventRole),
+          hasSkill: a.roleId !== null && a.volunteer.skills.some((s) => s.roleId === a.roleId),
         })),
     }));
 }

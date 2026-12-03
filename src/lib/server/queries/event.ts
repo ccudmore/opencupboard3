@@ -27,7 +27,7 @@ export async function searchEvent({
   // craig - add paging
   const events = await prisma.event.findMany({
     where: eventWhere,
-    include: { location: true },
+    include: { location: true, category: true },
   });
 
   const total = events.length;
@@ -56,7 +56,7 @@ export function retrieveServiceDatesInThePastYear() {
 
   return prisma.event.findMany({
     where: {
-      type: "Service Date",
+      category: { name: "Service Date" },
       status: "ACTIVE",
       startTime: { gt: oneYearAgo },
     },

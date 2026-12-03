@@ -19,7 +19,6 @@
 	import { refreshAll } from '$app/navigation';
 	import { callAction } from '#lib/client/callAction.ts';
 	import { volunteerAssignmentStatusOptions } from '#lib/labels.ts';
-	import { rolesFor } from '#lib/volunteerRoles.ts';
 	import { VolunteerAssignmentsStatus } from '#prisma/browser';
 	import EmailPrompts, { type EmailKind } from '#lib/components/EmailPrompts.svelte';
 
@@ -43,14 +42,19 @@
 		volunteerId,
 		assignments,
 		events,
+		eventRoles,
 		emailEnabled
 	}: {
 		/** null for a volunteer who hasn't been saved yet */
 		volunteerId: string | null;
 		assignments: Assignment[];
 		events: EventChoice[];
+		/** The roles each type of event offers, by the type's name */
+		eventRoles: Record<string, string[]>;
 		emailEnabled: boolean;
 	} = $props();
+
+	const rolesFor = (type: string): string[] => [...(eventRoles[type] ?? [])];
 
 	let emailPrompts: ReturnType<typeof EmailPrompts> | undefined = $state();
 

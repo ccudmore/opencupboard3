@@ -47,7 +47,7 @@ export async function GET({ url, locals }) {
     );
     const transformedEvents = eventResults.events.map((event) => {
       // service dates have their own page; any other event opens on the calendar
-      const isServiceDate = event.type === SERVICE_DATE;
+      const isServiceDate = event.category.name === SERVICE_DATE;
       return {
         id: event.id,
         URL: `${urlbase.origin}${
@@ -55,7 +55,7 @@ export async function GET({ url, locals }) {
             ? serviceDateLink(event.startTime, false, event.id)
             : calendarEventLink(event.id, event.startTime)
         }`,
-        desc1: event.title || (isServiceDate ? SERVICE_DATE : event.type),
+        desc1: event.title || (isServiceDate ? SERVICE_DATE : event.category.name),
         desc2: event.startTime.toLocaleString("en-CA"),
         desc3: eventPlace(event),
         category: isServiceDate ? "Service Date" : "Event",

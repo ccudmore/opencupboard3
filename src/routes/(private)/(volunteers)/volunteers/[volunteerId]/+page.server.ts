@@ -5,6 +5,7 @@ import { superValidate, message } from "sveltekit-superforms";
 import { zod4 } from "sveltekit-superforms/adapters";
 import type { Prisma } from "#prisma/client";
 import prisma from "#lib/prisma.ts";
+import { getRoleMap, getSkillRoles } from "#lib/server/eventConfig.ts";
 import { requirePermission } from "#lib/utils.ts";
 import {
   volunteerSchema,
@@ -51,6 +52,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
     where: { id: params.volunteerId },
     include: {
       _count: { select: { assignments: true } },
+      skills: { select: { role: { select: { name: true } } } },
       documents: {
         orderBy: { createdAt: "desc" },
         select: {
@@ -72,11 +74,13 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
     attachments: _links,
     documents,
     userId,
+    skills,
     ...rest
   } = volunteer;
   const form = await superValidate(
     {
       ...rest,
+      skills: skills.map((s) => s.role.name).sort(),
       availability: readAvailability(availability),
       trainingCourses: readTrainingCourses(trainingCourses),
     },
@@ -87,18 +91,21 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
   const assignments = (
     await prisma.volunteerAssignments.findMany({
       where: { volunteerId: volunteer.id },
-      include: { event: { include: { location: true } } },
+      include: {
+        event: { include: { location: true, category: true } },
+        role: { select: { name: true } },
+      },
       orderBy: { event: { startTime: "desc" } },
     })
   ).map((a) => ({
     id: a.id,
     eventId: a.eventId,
-    title: a.event.title ?? a.event.type,
-    type: a.event.type,
+    title: a.event.title ?? a.event.category.name,
+    type: a.event.category.name,
     startTime: a.event.startTime,
     endTime: a.event.endTime,
     location: eventPlace(a.event),
-    role: a.eventRole,
+    role: a.role?.name ?? "",
     status: a.status,
     confirmations: a.confirmations,
     reminders: a.reminders,
@@ -111,6 +118,9 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
     account: await accountInfo(userId),
     assignments,
     events: await eventsToChooseFrom(),
+    // the roles offered by each type of event, and the roles a volunteer can have the skill for
+    eventRoles: Object.fromEntries(await getRoleMap()),
+    skillRoles: await getSkillRoles(),
     emailEnabled: isMailConfigured(),
     assignmentCount: assignments.length,
     documents,
@@ -129,14 +139,17 @@ async function eventsToChooseFrom() {
 
   const events = await prisma.event.findMany({
     where: { status: EventStatus.ACTIVE, startTime: { gte: yearAgo } },
-    include: { location: { select: { name: true } } },
+    include: {
+      location: { select: { name: true } },
+      category: { select: { name: true } },
+    },
     orderBy: { startTime: "asc" },
     take: 1000,
   });
   const rows = events.map((e) => ({
     id: e.id,
-    title: e.title ?? e.type,
-    type: e.type,
+    title: e.title ?? e.category.name,
+    type: e.category.name,
     startTime: e.startTime,
     endTime: e.endTime,
     location: eventPlace(e),
@@ -154,9 +167,22 @@ export const actions: Actions = {
     const form = await superValidate(request, zod4(volunteerSchema));
     if (!form.valid) return fail(400, { form });
 
-    const { availability, trainingCourses, ...fields } = form.data;
+    const { availability, trainingCourses, skills, ...fields } = form.data;
+    // skills are roles, stored by id
+    const skillRoles = await prisma.eventRole.findMany({
+      where: { name: { in: skills } },
+      select: { id: true },
+    });
+    if (skillRoles.length !== new Set(skills).size)
+      return message(form, "One of the skills is not a known role.", {
+        status: 400,
+      });
     const data = {
       ...fields,
+      skills: {
+        deleteMany: {},
+        create: skillRoles.map((r) => ({ roleId: r.id })),
+      },
       availability: availability as Prisma.InputJsonValue,
       trainingCourses: trainingCourses as Prisma.InputJsonValue,
     };

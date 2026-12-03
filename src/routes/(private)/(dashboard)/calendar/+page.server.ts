@@ -16,7 +16,7 @@ import { serviceDateLink } from "#lib/server/eventLinks.ts";
 import { TIMEZONE } from "$app/env/private";
 import type { Prisma } from "#prisma/client";
 import { requirePermission, hasPermission } from "#lib/utils.ts";
-import { rolesFor } from "#lib/volunteerRoles.ts";
+import { listCategories, rolesFor } from "#lib/server/eventConfig.ts";
 import { VolunteerAssignmentsStatus } from "#prisma/enums";
 import prisma from "#lib/prisma.ts";
 import { fail } from "@sveltejs/kit";
@@ -32,50 +32,38 @@ import type { Actions, PageServerLoad } from "./$types";
 const APPOINTMENT = "Appointment";
 const SERVICE_DATE = "Service Date";
 
+// Service dates and appointments are managed on the Service Dates page, not here
+const BUILT_IN: Record<string, Partial<CalendarCategory>> = {
+  [SERVICE_DATE]: {
+    href: "/servicedates",
+    creatable: false,
+    addHint:
+      "Set up on the Service Dates page, with its volunteers and appointments",
+  },
+  [APPOINTMENT]: { href: "/servicedates", creatable: false },
+};
+
+/**
+ * The categories come from the database (Admin > Event categories). An inactive one is offered only
+ * so that its existing events still show; no new events can be added to it.
+ */
 async function getCategories(): Promise<CalendarCategory[]> {
-  return [
-    // Service dates are created and managed on the Service Dates page
-    {
-      name: SERVICE_DATE,
-      color: "#2563eb",
-      roles: rolesFor(SERVICE_DATE),
-      href: "/servicedates",
-      creatable: false,
-      addHint:
-        "Set up on the Service Dates page, with its volunteers and appointments",
-    },
-
-    {
-      name: "Meeting",
-      color: "#7c3aed",
-      roles: rolesFor("Meeting")
-    },
-
-    {
-      name: "Shopping",
-      color: "#FFD580",
-      roles: rolesFor("Shopping")
-    },
-
-    {
-      name: "Food Drives & Events",
-      color: "#EDC8FF",
-      roles: rolesFor("Food Drives & Events"),
-    },
-    { name: "Lion Hearts", color: "#90EE90", roles: rolesFor("Lion Hearts") },
-    { name: "Inventory", color: "#16a34a", roles: rolesFor("Inventory") },
-    { name: "COBS Bread", color: "#ea580c", roles: rolesFor("COBS Bread") },
-    // The individual appointment slots of service dates; shown for reference only
-    {
-      name: APPOINTMENT,
-      color: "#0d9488",
-      href: "/servicedates",
-      creatable: false,
-    },
-  ];
+  const [list, inUse] = await Promise.all([
+    listCategories(),
+    prisma.event.groupBy({ by: ["categoryId"] }),
+  ]);
+  const used = new Set(inUse.map((e) => e.categoryId));
+  return list
+    .filter((c) => c.active || used.has(c.id))
+    .map((c) => ({
+      name: c.name,
+      color: c.color,
+      roles: c.roles.map((r) => r.role.name).sort(),
+      ...(c.active ? {} : { inactive: true }),
+      ...BUILT_IN[c.name],
+    }));
 }
 
-const categories = await getCategories();
 /** Used for volunteers who are assigned to an event without a role. */
 const NO_ROLE = "";
 
@@ -92,6 +80,24 @@ async function getSites(): Promise<Site[]> {
     select: { id: true, name: true },
     orderBy: { name: "asc" },
   });
+}
+
+/** Read fresh for every request, so a new category can be used straight away. */
+async function categoryNames(): Promise<Set<string>> {
+  return new Set((await listCategories()).map((c) => c.name));
+}
+
+/** Only an active category can be given to an event (an event may keep an inactive one it already has). */
+async function checkCategoryActive(
+  category: string,
+  currentType?: string,
+): Promise<string | null> {
+  if (category === currentType) return null;
+  const c = await prisma.eventCategory.findUnique({
+    where: { name: category },
+    select: { active: true },
+  });
+  return c?.active ? null : `"${category}" is no longer used for new events.`;
 }
 
 /** Read fresh for every request, so a new volunteer can be assigned straight away. */
@@ -114,7 +120,8 @@ async function getEvents(
     prisma.event.findMany({
       where: { startTime: { gte: yearAgo }, status: "ACTIVE" },
       include: {
-        volunteers: true,
+        category: true,
+        volunteers: { include: { role: { select: { name: true } } } },
         location: true,
         guests: { orderBy: { createdAt: "asc" } },
       },
@@ -135,13 +142,13 @@ async function getEvents(
 
   const events: CalendarEvent[] = results.map((v) => ({
     id: v.id,
-    title: v.title ?? v.type,
+    title: v.title ?? v.category.name,
     location: eventPlace(v),
     siteId: v.locationId ?? undefined,
     start: v.startTime,
     end: v.endTime,
-    category: v.type,
-    ...v.type === SERVICE_DATE ? { href: serviceDateLink(v.startTime, false, v.id) } : {},
+    category: v.category.name,
+    ...v.category.name === SERVICE_DATE ? { href: serviceDateLink(v.startTime, false, v.id) } : {},
     repeating: v.repeating,
     ...v.repeating
       ? {
@@ -156,7 +163,7 @@ async function getEvents(
       .filter((a) => a.status !== VolunteerAssignmentsStatus.CANCELLED)
       .map((a) => ({
       id: a.volunteerId,
-      ...a.eventRole === NO_ROLE ? {} : { role: a.eventRole },
+      ...(a.role ? { role: a.role.name } : {}),
       confirmed: wasSent(a.confirmations),
         reminded: wasSent(a.reminders),
     })),
@@ -236,7 +243,11 @@ export const actions: Actions = {
   /** A new event. */
   add: async ({ request, url, locals }) => {
     requirePermission(locals?.user?.permissions, url, MANAGE);
-    const parsed = readChanges(await request.formData(), await volunteerIds());
+    const parsed = readChanges(
+      await request.formData(),
+      await volunteerIds(),
+      await categoryNames(),
+    );
     if ("error" in parsed) return fail(400, { message: parsed.error });
     const c = parsed.changes;
     if (c.created.length !== 1 || c.updated.length > 0 || c.deleted.length > 0)
@@ -251,7 +262,11 @@ export const actions: Actions = {
    */
   update: async ({ request, url, locals }) => {
     requirePermission(locals?.user?.permissions, url, MANAGE_OR_VOLUNTEERS);
-    const parsed = readChanges(await request.formData(), await volunteerIds());
+    const parsed = readChanges(
+      await request.formData(),
+      await volunteerIds(),
+      await categoryNames(),
+    );
     if ("error" in parsed) return fail(400, { message: parsed.error });
     const c = parsed.changes;
     if (c.updated.length < 1 || c.deleted.length > 0)
@@ -303,7 +318,11 @@ export const actions: Actions = {
   /** A delete: removed events, and/or a series trimmed (exception or earlier end date). */
   delete: async ({ request, url, locals }) => {
     requirePermission(locals?.user?.permissions, url, MANAGE);
-    const parsed = readChanges(await request.formData(), await volunteerIds());
+    const parsed = readChanges(
+      await request.formData(),
+      await volunteerIds(),
+      await categoryNames(),
+    );
     if ("error" in parsed) return fail(400, { message: parsed.error });
     const c = parsed.changes;
     if (c.created.length > 0 || c.updated.length + c.deleted.length < 1)
@@ -348,7 +367,12 @@ async function eventData(
   }
   return {
     id: ev.id,
-    type: ev.category,
+    categoryId: (
+      await prisma.eventCategory.findUniqueOrThrow({
+        where: { name: ev.category },
+        select: { id: true },
+      })
+    ).id,
     title: ev.title,
     startTime: new Date(ev.start),
     endTime: new Date(ev.end),
@@ -406,6 +430,8 @@ async function createEvents(
   for (const ev of list) {
     if (ev.category === SERVICE_DATE || ev.category === APPOINTMENT)
       return "Service dates and appointments are added on the Service Dates page.";
+    const inactive = await checkCategoryActive(ev.category);
+    if (inactive) return inactive;
     const data = await eventData(ev);
     if (typeof data === "string") return data;
     try {
@@ -438,13 +464,13 @@ async function saveEvents(
     if (!ev.id || ev.id.startsWith("appointment:")) continue; // appointments aren't edited here
     const db = await prisma.event.findUnique({
       where: { id: ev.id },
-      select: { id: true, type: true },
+      select: { id: true, category: { select: { name: true } } },
     });
     if (!db) {
       toCreate.push(ev); // a new occurrence split off from a series
       continue;
     }
-    if (db.type === SERVICE_DATE) {
+    if (db.category.name === SERVICE_DATE) {
       // Service dates are managed on their own page; here only their volunteers change
       const m = await saveVolunteerAssignments([ev], userId);
       if (m) return m;
@@ -452,6 +478,8 @@ async function saveEvents(
     }
     if (ev.category === SERVICE_DATE || ev.category === APPOINTMENT)
       return "An event can't be changed into a service date.";
+    const inactive = await checkCategoryActive(ev.category, db.category.name);
+    if (inactive) return inactive;
     const data = await eventData(ev);
     if (typeof data === "string") return data;
     const { id: _id, ...fields } = data;
@@ -472,10 +500,13 @@ async function saveEvents(
     if (id.startsWith("appointment:")) continue;
     const db = await prisma.event.findUnique({
       where: { id },
-      select: { type: true, _count: { select: { appointments: true } } },
+      select: {
+        category: { select: { name: true } },
+        _count: { select: { appointments: true } },
+      },
     });
     if (!db) continue;
-    if (db.type === SERVICE_DATE || db._count.appointments > 0)
+    if (db.category.name === SERVICE_DATE || db._count.appointments > 0)
       return "Service dates are cancelled or removed on the Service Dates page.";
     await prisma.$transaction([
       prisma.volunteerAssignments.deleteMany({ where: { eventId: id } }),
@@ -489,6 +520,7 @@ async function saveEvents(
 function readChanges(
   form: FormData,
   volunteerIds: Set<string>,
+  categoryNames: Set<string>,
 ): { changes: CalendarChanges } | { error: string } {
   let raw: unknown;
   try {
@@ -503,7 +535,7 @@ function readChanges(
     const list = raw[key] ?? [];
     if (!Array.isArray(list)) return { error: `"${key}" must be a list.` };
     for (const item of list) {
-      const r = cleanEvent(item, volunteerIds);
+      const r = cleanEvent(item, volunteerIds, categoryNames);
       if ("error" in r) return { error: r.error };
       out[key].push(r.event);
     }
@@ -524,6 +556,7 @@ const validDate = (v: unknown) =>
 function cleanEvent(
   raw: unknown,
   volunteerIds: Set<string>,
+  categoryNames: Set<string>,
 ): { event: CalendarEvent } | { error: string } {
   if (!isObject(raw)) return { error: "Event must be an object." };
   const { id, title, location, start, end, category, siteId } = raw;
@@ -537,8 +570,8 @@ function cleanEvent(
   if (+new Date(end as string) <= +new Date(start as string))
     return { error: "Event must end after it starts." };
   if (typeof category !== "string") return { error: "Event needs a category." };
-  const cat = categories.find((c) => c.name === category);
-  if (!cat) return { error: `Unknown category "${category}".` };
+  if (!categoryNames.has(category))
+    return { error: `Unknown category "${category}".` };
 
   const event: CalendarEvent = {
     id,
@@ -603,8 +636,7 @@ function cleanEvent(
         isObject(v) && typeof v.role === "string" ? v.role : undefined;
       if (typeof vid !== "string" || !volunteerIds.has(vid))
         return { error: `Unknown volunteer "${String(vid)}".` };
-      if (role && !cat.roles?.includes(role))
-        return { error: `"${role}" isn't a role for ${cat.name} events.` };
+      // (the role is checked against the saved event's category when the volunteers are saved)
       list.push(role ? { id: vid, role } : { id: vid });
     }
     event.volunteers = list;
@@ -626,18 +658,33 @@ async function saveVolunteerAssignments(
 
     const dbEvent = await prisma.event.findUnique({
       where: { id: ev.id },
-      select: { id: true, type: true },
+      select: { id: true, category: { select: { name: true } } },
     });
     if (!dbEvent) continue; // not an event from the database
 
     // The roles allowed come from the saved event's category, not from what the browser says
-    const allowedRoles = rolesFor(dbEvent.type);
+    // (a role someone already has stays allowed even if the category no longer offers it)
+    const allowedRoles = [
+      ...(await rolesFor(dbEvent.category.name)),
+      ...(
+        await prisma.volunteerAssignments.findMany({
+          where: { eventId: dbEvent.id, roleId: { not: null } },
+          select: { role: { select: { name: true } } },
+        })
+      ).map((a) => a.role!.name),
+    ];
+    const roleIds = new Map(
+      (await prisma.eventRole.findMany({ select: { id: true, name: true } })).map(
+        (r) => [r.name, r.id],
+      ),
+    );
+    const idOf = (role: string) => (role === NO_ROLE ? null : (roleIds.get(role) ?? null));
     const wanted = new Map<string, string>(); // volunteerId -> role
     for (const v of ev.volunteers) {
       const id = typeof v === "string" ? v : v.id;
       const role = typeof v === "string" ? NO_ROLE : v.role ?? NO_ROLE;
 
-      if (role !== NO_ROLE && !allowedRoles.includes(role)) return `"${role}" isn't a role for ${dbEvent.type} events.`;
+      if (role !== NO_ROLE && !allowedRoles.includes(role)) return `"${role}" isn't a role for ${dbEvent.category.name} events.`;
 
       wanted.set(id, role);
     }
@@ -655,10 +702,10 @@ async function saveVolunteerAssignments(
         const role = wanted.get(a.volunteerId);
         if (role === undefined)
           await tx.volunteerAssignments.delete({ where: { id: a.id } });
-        else if (role !== a.eventRole)
+        else if (idOf(role) !== a.roleId)
           await tx.volunteerAssignments.update({
             where: { id: a.id },
-            data: { eventRole: role },
+            data: { roleId: idOf(role) },
           });
       }
       for (const [volunteerId, role] of wanted) {
@@ -668,7 +715,7 @@ async function saveVolunteerAssignments(
             data: {
               volunteerId,
               eventId: dbEvent.id,
-              eventRole: role,
+              roleId: idOf(role),
               status: VolunteerAssignmentsStatus.ACTIVE,
               createdBy: userId,
             },
@@ -677,7 +724,7 @@ async function saveVolunteerAssignments(
           await tx.volunteerAssignments.update({
             where: { id: old.id },
             data: {
-              eventRole: role,
+              roleId: idOf(role),
               status: VolunteerAssignmentsStatus.ACTIVE,
             },
           });

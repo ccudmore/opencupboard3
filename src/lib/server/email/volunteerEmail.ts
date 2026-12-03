@@ -9,7 +9,8 @@ import type { EmailKind, Recipient } from "./bookingEmail";
 
 export const assignmentEmailInclude = {
   volunteer: { include: { user: { select: { email: true } } } },
-  event: { include: { location: true } },
+  event: { include: { location: true, category: true } },
+  role: true,
 } satisfies Prisma.VolunteerAssignmentsInclude;
 
 type EmailAssignment = Prisma.VolunteerAssignmentsGetPayload<{
@@ -73,10 +74,10 @@ export function buildVars(
     firstName: a.volunteer.firstName.trim(),
     lastName: a.volunteer.lastName.trim(),
     name: `${a.volunteer.firstName} ${a.volunteer.lastName}`.trim(),
-    role: a.eventRole,
-    roleText: a.eventRole ? ` as ${a.eventRole}` : "",
-    eventTitle: a.event.title?.trim() || a.event.type,
-    eventType: a.event.type,
+    role: a.role?.name ?? "",
+    roleText: a.role ? ` as ${a.role.name}` : "",
+    eventTitle: a.event.title?.trim() || a.event.category.name,
+    eventType: a.event.category.name,
     date: dateFormat.format(a.event.startTime),
     time: timeFormat.format(a.event.startTime),
     endTime: timeFormat.format(a.event.endTime),

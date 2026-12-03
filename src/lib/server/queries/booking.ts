@@ -41,7 +41,7 @@ export async function getAvailableServices() {
 
   const events = await prisma.event.findMany({
     where: {
-      type: "Service Date",
+      category: { name: "Service Date" },
       status: EventStatus.ACTIVE,
       endTime: { gt: now },
     },

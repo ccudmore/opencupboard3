@@ -23,6 +23,7 @@ const TEMPLATES: Record<
 
 const eventInclude = {
   location: true,
+  category: true,
   volunteers: {
     where: { status: { not: VolunteerAssignmentsStatus.CANCELLED } },
     include: { volunteer: { include: { user: { select: { email: true } } } } },
@@ -123,7 +124,7 @@ export async function buildEventEmail(
     message: "That event no longer exists."
   };
 
-  if (event.type === "Service Date") return {
+  if (event.category.name === "Service Date") return {
     ok: false,
     status: 400,
       message: "Service date emails are sent from the Service Dates page.",
@@ -158,8 +159,8 @@ export async function buildEventEmail(
 
   const { subject, body } = await renderTemplate(TEMPLATES[kind].template, {
     firstName: "{{firstName}}",
-    eventTitle: event.title?.trim() || event.type,
-    eventType: event.type,
+    eventTitle: event.title?.trim() || event.category.name,
+    eventType: event.category.name,
     date: dateFormat.format(start),
     time: timeFormat.format(start),
     endTime: timeFormat.format(end),

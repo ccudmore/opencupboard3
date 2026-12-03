@@ -2,7 +2,7 @@
 	import PageBreadcrumb from '#lib/components/PageBreadcrumb.svelte';
 	import { page } from '$app/state';
 	
-	import { UsersGroupSolid, AwardOutline, MapPinOutline } from 'flowbite-svelte-icons';
+	import { UsersGroupSolid, AwardOutline, MapPinOutline, CalendarMonthOutline, UserHeadsetOutline } from 'flowbite-svelte-icons';
 
 	let { children } = $props();
 
@@ -10,7 +10,9 @@
 	const tabs = [
 		{ href: '/admin/users', label: 'Users', icon: UsersGroupSolid },
 		{ href: '/admin/roles', label: 'Roles', icon: AwardOutline },
-		{ href: '/admin/sites', label: 'Sites', icon: MapPinOutline }
+		{ href: '/admin/sites', label: 'Sites', icon: MapPinOutline },
+		{ href: '/admin/event-categories', label: 'Event categories', icon: CalendarMonthOutline },
+		{ href: '/admin/volunteer-roles', label: 'Volunteer roles', icon: UserHeadsetOutline }
 	];
 
 	const isActive = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');

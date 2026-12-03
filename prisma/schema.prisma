@@ -4,8 +4,8 @@
 // Get a free hosted Postgres database in seconds: `npx create-db`
 
 generator client {
-  provider = "prisma-client"
-  output   = "src/generated/prisma"
+  provider            = "prisma-client"
+  output              = "src/generated/prisma"
   moduleFormat        = "esm"
   importFileExtension = "ts"
 }
@@ -27,20 +27,20 @@ enum RoleStatus {
 }
 
 model User {
-  id            String     @id
+  id            String         @id
   name          String
   email         String
-  emailVerified Boolean    @default(false)
+  emailVerified Boolean        @default(false)
   image         String?
-  status        UserStatus @default(ACTIVE)
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
+  status        UserStatus     @default(ACTIVE)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
   sessions      Session[]
   accounts      Account[]
   roles         UserRole[]
-  volunteer	Volunteer?
+  volunteer     Volunteer?
   notifications Notification[]
-  expenses      Expense[]     @relation("ExpenseSubmitter")
+  expenses      Expense[]      @relation("ExpenseSubmitter")
 
   @@unique([email])
   @@map("user")
@@ -106,12 +106,12 @@ model Verification {
 // ---------------------------------------------------------------------------
 
 model Role {
-  id          String   @id @default(cuid())
-  name        String   @unique // e.g. "user", "manager", "admin"
+  id          String           @id @default(cuid())
+  name        String           @unique // e.g. "user", "manager", "admin"
   description String?
-  status      RoleStatus @default(ACTIVE)
-  createdAt   DateTime @default(now())
-  createdBy    String?
+  status      RoleStatus       @default(ACTIVE)
+  createdAt   DateTime         @default(now())
+  createdBy   String?
   users       UserRole[]
   permissions RolePermission[]
 
@@ -119,13 +119,13 @@ model Role {
 }
 
 model Permission {
-  id          String  @id @default(cuid())
-  name        String  @unique
+  id          String           @id @default(cuid())
+  name        String           @unique
   description String?
-  createdAt DateTime @default(now())
-  createdBy    String?
-  roles           RolePermission[]
-  
+  createdAt   DateTime         @default(now())
+  createdBy   String?
+  roles       RolePermission[]
+
   @@map("permission")
 }
 
@@ -144,10 +144,10 @@ model UserRole {
 model RolePermission {
   roleId       String
   permissionId String
-  createdAt    DateTime @default(now())
+  createdAt    DateTime   @default(now())
   createdBy    String?
-  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
-  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
 
   @@id([roleId, permissionId])
   @@map("role_permission")
@@ -156,19 +156,19 @@ model RolePermission {
 // - custom stuff starts here
 
 model Site {
-  id           String        @id @default(cuid())
-  name         String        @unique
-  street       String?
-  city         String?
-  postalCode   String?
-  state        String        @default("Ontario")
-  country      String        @default("Canada")
-  createdTime  DateTime      @default(now())
-  events       Event[]
-  createdAt    DateTime      @default(now())
-  createdBy    String?
-  appointments Appointment[]
-  inventoryItems InventoryItem[]
+  id              String                @id @default(cuid())
+  name            String                @unique
+  street          String?
+  city            String?
+  postalCode      String?
+  state           String                @default("Ontario")
+  country         String                @default("Canada")
+  createdTime     DateTime              @default(now())
+  events          Event[]
+  createdAt       DateTime              @default(now())
+  createdBy       String?
+  appointments    Appointment[]
+  inventoryItems  InventoryItem[]
   plannedBookings AppointmentBookings[] @relation("BookingPlannedSite")
 
   @@map("site")
@@ -201,7 +201,8 @@ enum EventStatus {
 
 model Event {
   id           String                 @id @default(cuid())
-  type         String
+  categoryId   String
+  category     EventCategory          @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   title        String?
   startTime    DateTime
   endTime      DateTime
@@ -225,10 +226,13 @@ model Event {
   needs        EventVolunteerNeed[]
 
   @@index([locationId])
+  @@index([categoryId])
   @@map("event")
 }
 
-/** Someone attending an event who isn't a volunteer: the default "Attendee" type. */
+/**
+ * Someone attending an event who isn't a volunteer: the default "Attendee" type.
+ */
 model EventGuest {
   id            String   @id @default(cuid())
   event         Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
@@ -246,13 +250,14 @@ model EventGuest {
 }
 
 model EventVolunteerNeed {
-  id      String @id @default(cuid())
-  event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  id      String    @id @default(cuid())
+  event   Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
   eventId String
-  role    String
+  roleId  String
+  role    EventRole @relation(fields: [roleId], references: [id], onDelete: Restrict)
   count   Int
 
-  @@unique([eventId, role])
+  @@unique([eventId, roleId])
   @@map("event_volunteer_need")
 }
 
@@ -275,7 +280,7 @@ enum ClientRelationship {
 }
 
 model Client {
-  id                    String    @id @default(cuid())
+  id                    String                    @id @default(cuid())
   firstName             String
   lastName              String
   email                 String?
@@ -284,16 +289,16 @@ model Client {
   birthYear             Int?
   idCheckDate           DateTime?
   relationship          ClientRelationship?
-  memberOf              Household @relation("HouseholdMembership", fields: [householdMembershipId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  memberOf              Household                 @relation("HouseholdMembership", fields: [householdMembershipId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   householdMembershipId String
-  createdAt             DateTime  @default(now())
+  createdAt             DateTime                  @default(now())
   createdBy             String?
 
   @@index([householdMembershipId])
   @@map("client")
 }
 
- model Notification {
+model Notification {
   id        String    @id @default(cuid())
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   userId    String
@@ -315,13 +320,13 @@ enum DatedRequestStatus {
 }
 
 model DatedRequest {
-  id          String    @id @default(cuid())
-  household   Household @relation("DatedRequestMembership", fields: [householdId], references: [id])
+  id          String               @id @default(cuid())
+  household   Household            @relation("DatedRequestMembership", fields: [householdId], references: [id])
   householdId String
   requestText String?
   status      DatedRequestStatus?
   type        String?
-  createdAt   DateTime  @default(now())
+  createdAt   DateTime             @default(now())
   createdBy   String?
   booking     AppointmentBookings? @relation("BookingDatedRequest")
 
@@ -356,16 +361,16 @@ enum ServiceTime {
 }
 
 model Household {
-  id                    String                @id @default(cuid())
-  status                HouseholdStatus       @default(ACTIVE)
-  uniqueId              String?               @unique
+  id                    String                  @id @default(cuid())
+  status                HouseholdStatus         @default(ACTIVE)
+  uniqueId              String?                 @unique
   // Set on a public sign-up whose email or phone number is already on file: the household it may repeat
   possibleDuplicateOfId String?
   duplicateMatch        String? // what matched: "email", "phone" or "email and phone"
   rejectionReason       String? // why a pending sign-up was rejected (staff only)
   adultCount            Int?
   childCount            Int?
-  datedRequests         DatedRequest[]        @relation("DatedRequestMembership")
+  datedRequests         DatedRequest[]          @relation("DatedRequestMembership")
   dietaryRestrictions   String[]
   pets                  String?
   notes                 String?
@@ -387,10 +392,11 @@ model Household {
   geocodedQuery         String?
   //  appointments          Appointment[]
   bookings              AppointmentBookings[]
-  members               Client[]              @relation("HouseholdMembership")
+  members               Client[]                @relation("HouseholdMembership")
   statusHistory         HouseholdStatusChange[]
-  createdAt             DateTime              @default(now())
+  createdAt             DateTime                @default(now())
   createdBy             String?
+
   @@map("household")
 }
 
@@ -414,7 +420,7 @@ enum VolunteerStatus {
 }
 
 model Volunteer {
-  id              String                 @id @default(cuid())
+  id              String                  @id @default(cuid())
   //person          Person  @relation(fields: [personId], references: [id])
   //personId        String  @unique
   firstName       String
@@ -422,8 +428,8 @@ model Volunteer {
   street          String?
   city            String?
   postalCode      String?
-  state           String                 @default("Ontario")
-  country         String                 @default("Canada")
+  state           String                  @default("Ontario")
+  country         String                  @default("Canada")
   email2          String? // a second address to reach them; the login email is user.email
   phone1          String?
   phone2          String?
@@ -433,14 +439,15 @@ model Volunteer {
   assignments     VolunteerAssignments[]
   documents       VolunteerDocument[]
   // Every volunteer is a user: the login, the email and the Volunteer role live on the user.
-  user            User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
-  userId          String                 @unique
-  status          VolunteerStatus        @default(ACTIVE)
+  user            User                    @relation(fields: [userId], references: [id], onDelete: Restrict)
+  userId          String                  @unique
+  status          VolunteerStatus         @default(ACTIVE)
   archivedAt      DateTime?
-  createdAt       DateTime               @default(now())
+  createdAt       DateTime                @default(now())
   createdBy       String?
-  skills	  String[]	@default([])
+  skills          VolunteerSkill[]
   statusHistory   VolunteerStatusChange[]
+
   @@map("volunteer")
 }
 
@@ -488,7 +495,8 @@ model VolunteerAssignments {
   volunteerId   String
   event         Event                      @relation(fields: [eventId], references: [id])
   eventId       String
-  eventRole     String                     @default("") // "" = no role; the roles allowed depend on the event's type
+  roleId        String? // null = no role; the roles allowed depend on the event's category
+  role          EventRole?                 @relation(fields: [roleId], references: [id], onDelete: Restrict)
   status        VolunteerAssignmentsStatus @default(ACTIVE)
   // Each is a list of { sentAt, to, sentBy }, one entry per email sent
   confirmations Json?
@@ -511,25 +519,25 @@ enum AppointmentBookingStatus {
 }
 
 model AppointmentBookings {
-  id            String      @id @default(cuid())
-  appointment   Appointment? @relation(fields: [appointmentId], references: [id])
-  appointmentId String?     // null = "unscheduled" booking
-  household     Household   @relation(fields: [householdId], references: [id])
-  householdId   String
-  status        AppointmentBookingStatus
-  confirmations Json?
-  reminders     Json?
-  cancellations Json?
+  id             String                   @id @default(cuid())
+  appointment    Appointment?             @relation(fields: [appointmentId], references: [id])
+  appointmentId  String? // null = "unscheduled" booking
+  household      Household                @relation(fields: [householdId], references: [id])
+  householdId    String
+  status         AppointmentBookingStatus
+  confirmations  Json?
+  reminders      Json?
+  cancellations  Json?
   // Why a pending request was declined. Shown to staff only, never on the public booking page.
-  declineReason String?
+  declineReason  String?
   // For "unscheduled" bookings (no appointment): the day, time and place the household is expected
-  plannedStart  DateTime?
-  plannedSite   Site?       @relation("BookingPlannedSite", fields: [plannedSiteId], references: [id], onDelete: SetNull)
-  plannedSiteId String?
-  createdAt     DateTime    @default(now())
-  createdBy     String?
-  datedRequest   DatedRequest? @relation("BookingDatedRequest", fields: [datedRequestId], references: [id], onDelete: SetNull)
-  datedRequestId String?       @unique
+  plannedStart   DateTime?
+  plannedSite    Site?                    @relation("BookingPlannedSite", fields: [plannedSiteId], references: [id], onDelete: SetNull)
+  plannedSiteId  String?
+  createdAt      DateTime                 @default(now())
+  createdBy      String?
+  datedRequest   DatedRequest?            @relation("BookingDatedRequest", fields: [datedRequestId], references: [id], onDelete: SetNull)
+  datedRequestId String?                  @unique
   // The household's adult and child counts when the booking was marked COMPLETE (for the "people served" report)
   adultCount     Int?
   childCount     Int?
@@ -687,4 +695,58 @@ model Contact {
   @@index([name])
   @@index([category])
   @@map("contact")
+}
+
+/// A kind of calendar event (Meeting, Shopping, ...). Events store the category's name in
+/// `Event.type`. Managed on the Admin > Event categories tab. The first-time list is in
+/// prisma/reference-data.ts.
+model EventCategory {
+  id        String              @id @default(cuid())
+  name      String              @unique
+  color     String // #rrggbb
+  sortOrder Int                 @default(0)
+  /// false: not offered for new events, but its existing events still show
+  active    Boolean             @default(true)
+  /// Service Date and Appointment: the code depends on them, so they can't be renamed or removed
+  builtIn   Boolean             @default(false)
+  roles     EventCategoryRole[]
+  events    Event[]
+
+  @@map("event_category")
+}
+
+/// A volunteer role that can be given on events (Driver, Supervisor, ...). Assignments, needs and
+/// volunteer skills point at the role by id, so a role can be renamed freely.
+model EventRole {
+  id          String                 @id @default(cuid())
+  name        String                 @unique
+  categories  EventCategoryRole[]
+  assignments VolunteerAssignments[]
+  needs       EventVolunteerNeed[]
+  volunteers  VolunteerSkill[]
+
+  @@map("event_role")
+}
+
+/// Which roles each kind of event offers.
+model EventCategoryRole {
+  category   EventCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  categoryId String
+  role       EventRole     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  roleId     String
+
+  @@id([categoryId, roleId])
+  @@map("event_category_role")
+}
+
+/// A role a volunteer has the skill for (they can only sign up for shifts in roles they have).
+model VolunteerSkill {
+  volunteer   Volunteer @relation(fields: [volunteerId], references: [id], onDelete: Cascade)
+  volunteerId String
+  role        EventRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  roleId      String
+
+  @@id([volunteerId, roleId])
+  @@index([roleId])
+  @@map("volunteer_skill")
 }

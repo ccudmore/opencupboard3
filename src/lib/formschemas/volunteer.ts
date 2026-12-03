@@ -1,6 +1,5 @@
 import { DEFAULT_CITY, DEFAULT_COUNTRY, DEFAULT_STATE } from "$app/env/public";
 import { z } from "zod";
-import { ALL_ROLES } from "#lib/volunteerRoles.ts";
 
 // Same rules as the household form: Canadian postal codes and North American phone numbers.
 const POSTAL_REGEX =
@@ -109,10 +108,8 @@ export const volunteerSchema = z.object({
   phone2: optionalPhone,
   availability: availabilitySchema.default({ slots: [], notes: "" }),
   trainingCourses: z.array(trainingCourseSchema).default([]),
-  // The roles this volunteer may sign up for (see ALL_ROLES)
-  skills: z
-    .array(z.string().refine((r) => ALL_ROLES.includes(r), "Unknown skill"))
-    .default([]),
+  // The roles this volunteer may sign up for, by name (the server checks that they exist)
+  skills: z.array(z.string().trim().min(1).max(100)).max(200).default([]),
 });
 
 export type VolunteerSchema = typeof volunteerSchema;

@@ -129,7 +129,7 @@ export async function lookup(ip: string, rawId: unknown) {
   const now = new Date();
   const events = await prisma.event.findMany({
     where: {
-      type: SERVICE_TYPE,
+      category: { name: SERVICE_TYPE },
       status: EventStatus.ACTIVE,
       endTime: { gt: now },
       startTime: {
@@ -196,11 +196,13 @@ export async function book(ip: string, rawId: unknown, appointmentId: unknown) {
         async (tx) => {
           const appt = await tx.appointment.findUnique({
             where: { id: apptId },
-            include: { event: { include: { location: true } } },
+            include: {
+              event: { include: { location: true, category: true } },
+            },
           });
           if (
             !appt ||
-            appt.event.type !== SERVICE_TYPE ||
+            appt.event.category.name !== SERVICE_TYPE ||
             appt.event.status !== EventStatus.ACTIVE ||
             appt.startTime <= new Date()
           ) {

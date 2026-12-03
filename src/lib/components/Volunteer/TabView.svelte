@@ -23,7 +23,7 @@
 
 		<TabItem>
 			{#snippet titleSlot()}<div class="flex items-center gap-2"><AwardSolid size="md" />Skills</div>{/snippet}
-			<SkillsTab {form} />
+			<SkillsTab {form} roles={data.skillRoles} />
 		</TabItem>
 
 		<TabItem>
@@ -45,7 +45,7 @@
 			{#snippet titleSlot()}
 				<div class="flex items-center gap-2"><CalendarMonthSolid size="md" />Events{#if data.assignments.length}<Badge>{data.assignments.length}</Badge>{/if}</div>
 			{/snippet}
-			<Assignments {volunteerId} assignments={data.assignments} events={data.events} emailEnabled={data.emailEnabled} />
+			<Assignments {volunteerId} assignments={data.assignments} events={data.events} eventRoles={data.eventRoles} emailEnabled={data.emailEnabled} />
 		</TabItem>
 
 		<TabItem>

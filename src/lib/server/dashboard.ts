@@ -34,7 +34,7 @@ export async function upcomingServiceDates(
   const now = new Date();
   const events = await prisma.event.findMany({
     where: {
-      type: SERVICE_TYPE,
+      category: { name: SERVICE_TYPE },
       status: EventStatus.ACTIVE,
       endTime: { gt: now },
     },
@@ -96,14 +96,22 @@ export async function myUpcomingShifts(userId: string, limit = 8) {
       status: { not: VolunteerAssignmentsStatus.CANCELLED },
       event: { status: EventStatus.ACTIVE, endTime: { gte: new Date() } },
     },
-    include: { event: { include: { location: { select: { name: true } } } } },
+    include: {
+      role: { select: { name: true } },
+      event: {
+        include: {
+          category: { select: { name: true } },
+          location: { select: { name: true } },
+        },
+      },
+    },
     orderBy: { event: { startTime: "asc" } },
     take: limit,
   });
   return rows.map((a) => ({
     id: a.id,
-    title: a.event.title ?? a.event.type,
-    role: a.eventRole,
+    title: a.event.title ?? a.event.category.name,
+    role: a.role?.name ?? "",
     status: a.status,
     start: a.event.startTime,
     place: a.event.location?.name ?? a.event.locationText ?? "",
