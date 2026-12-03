@@ -271,6 +271,7 @@
 		<Button outline color="dark" onclick={startOver}>{t('Back')}</Button>
 
 	{:else if step === 'registered'}
+		<Alert color="blue">{t('Important: at your first service date, every member of your household must show ID that includes their address.')}</Alert>
 		<Alert color="green">
 			<p class="font-medium">{t('Thank you. We got your information.')}</p>
 			<p class="mt-1">{t('Our team will review it and contact you. Once you are approved, you will get a household ID and can book your appointment here.')}</p>
@@ -280,6 +281,7 @@
 	{:else if step === 'register'}
 		<form class="grid grid-cols-1 gap-4 sm:grid-cols-2" onsubmit={register}>
 			<h2 class="section-title sm:col-span-2">{t('Tell us about your household')}</h2>
+			<div class="sm:col-span-2"><Alert color="blue">{t('Important: at your first service date, every member of your household must show ID that includes their address.')}</Alert></div>
 			<div><Label for="fn" class="mb-2">{t('First name')}</Label><Input id="fn" required autocomplete="given-name" bind:value={f.firstName} onkeydown={ignoreEnter} /></div>
 			<div><Label for="ln" class="mb-2">{t('Last name')}</Label><Input id="ln" required autocomplete="family-name" bind:value={f.lastName} onkeydown={ignoreEnter} /></div>
 			<div class="sm:col-span-2"><Label for="st" class="mb-2">{t('Street address')}</Label><Input id="st" required autocomplete="address-line1" bind:value={f.street} onkeydown={ignoreEnter} /></div>

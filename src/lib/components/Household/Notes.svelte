@@ -34,6 +34,7 @@
 		<Tags id="dietaryRestrictions" class="{box} dark:[&_button]:text-gray-200 dark:[&_ul]:bg-gray-700"
 			classes={tagChips}
 			bind:value={$form.dietaryRestrictions} showAvailableTags={true} showHelper availableTags={dietaryOptions} unique placeholder="Add restriction(s)"/>
+			Note: Please list how many people in your household have each restriction, e.g. "2 Halal, 1 Lactose Free" in the Notes section below.
 	</div>
 
 	<div>

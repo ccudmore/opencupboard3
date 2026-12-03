@@ -36,6 +36,8 @@ export function browserLang(prefs: readonly string[]): Lang {
 type Dict = Record<string, string>;
 
 const fr: Dict = {
+  "Important: at your first service date, every member of your household must show ID that includes their address.":
+    "Important : lors de votre première date de service, chaque membre de votre ménage doit présenter une pièce d'identité indiquant son adresse.",
   "Book an appointment": "Prendre rendez-vous",
   Language: "Langue",
   "Do you have a household ID?": "Avez-vous un identifiant de ménage?",
@@ -143,6 +145,8 @@ const fr: Dict = {
 };
 
 const es: Dict = {
+  "Important: at your first service date, every member of your household must show ID that includes their address.":
+    "Importante: en su primera fecha de servicio, cada miembro de su hogar debe presentar una identificación que incluya su dirección.",
   "Book an appointment": "Reservar una cita",
   Language: "Idioma",
   "Do you have a household ID?": "¿Tiene un número de identificación del hogar?",
@@ -246,6 +250,8 @@ const es: Dict = {
 };
 
 const ar: Dict = {
+  "Important: at your first service date, every member of your household must show ID that includes their address.":
+    "مهم: في أول موعد خدمة لكم، يجب على كل فرد من أفراد أسرتكم إبراز هوية تتضمن عنوانه.",
   "Book an appointment": "حجز موعد",
   Language: "اللغة",
   "Do you have a household ID?": "هل لديكم رقم تعريف للأسرة؟",
