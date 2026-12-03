@@ -174,7 +174,7 @@ export const GET: RequestHandler = async ({ locals, url, params }) => {
   ${idRow}
   ${row("Dietary", esc(clip(diet, MAX_DIET)))}
   ${row("Pets", esc(clip(pets, MAX_PETS)))}
-  <div class="row"><span class="label">${esc(datedRequestTypes[0].name)} Requests:</span> ${
+  <div class="row"><span class="label">${esc(datedRequestTypes[0].name)}:</span> ${
     requests.length
       ? requests.map((t) => esc(clip(t, MAX_REQUEST))).join("; ")
       : '<span class="muted">none</span>'
@@ -182,6 +182,41 @@ export const GET: RequestHandler = async ({ locals, url, params }) => {
   ${row("Notes", esc(clip(notes, MAX_NOTES)))}
 </div>`;
   };
+
+  // How many booked households there are of each family size (the same Single/Small/Medium/Large
+  // as on a chit). Only shown where family size is shown.
+  const SIZES = [
+    { name: "Single", range: "1 person" },
+    { name: "Small", range: "2–3 people" },
+    { name: "Medium", range: "4–5 people" },
+    { name: "Large", range: "6 or more people" },
+  ];
+  const counts = new Map<string, number>(SIZES.map((z) => [z.name, 0]));
+  let households = 0;
+  let people = 0;
+  for (const a of event.appointments) {
+    const members = a.bookings[0]?.household.members;
+    if (!members) continue;
+    households++;
+    people += members.length;
+    const size = calculateFamilySize(members as unknown as HouseholdMember[]);
+    counts.set(size, (counts.get(size) ?? 0) + 1);
+  }
+  const open = event.appointments.length - households;
+  const summary = SHOW_HOUSEHOLD_SIZE
+    ? `<section class="summary">
+  <h2>Family sizes in this session</h2>
+  <table>
+    <thead><tr><th>Family size</th><th>Household</th><th class="n">Households</th></tr></thead>
+    <tbody>${SIZES.map(
+      (z) =>
+        `<tr><td>${esc(z.name)}</td><td class="muted">${esc(z.range)}</td><td class="n">${counts.get(z.name) ?? 0}</td></tr>`,
+    ).join("")}</tbody>
+    <tfoot><tr><td colspan="2">Booked households</td><td class="n">${households}</td></tr></tfoot>
+  </table>
+  <p class="muted">${people} ${people === 1 ? "person" : "people"} in all${open > 0 ? `; ${open} appointment${open === 1 ? "" : "s"} still open` : ""}.</p>
+</section>`
+    : "";
 
   const pages: string[] = [];
   for (let i = 0; i < event.appointments.length; i += PER_PAGE) {
@@ -206,6 +241,13 @@ export const GET: RequestHandler = async ({ locals, url, params }) => {
   .bar h1 { font-size: 16px; margin: 0; flex: 1; }
   .bar button { font: inherit; padding: 8px 16px; border: 0; border-radius: 6px; background: #1f2937; color: #fff; cursor: pointer; }
   .empty { padding: 24px 16px; }
+  .summary { width: 7.7in; margin: 16px auto 0; background: #fff; padding: 0.25in 0.3in; box-shadow: 0 1px 4px rgba(0,0,0,.15); break-after: page; }
+  .summary h2 { font-size: 18px; margin: 0 0 10px; }
+  .summary table { border-collapse: collapse; width: 100%; max-width: 5in; font-size: 15px; }
+  .summary th, .summary td { text-align: left; padding: 5px 10px; border-bottom: 1px solid #d1d5db; }
+  .summary .n { text-align: right; font-weight: 700; }
+  .summary tfoot td { border-top: 2px solid #111; border-bottom: 0; font-weight: 700; }
+  .summary p { margin: 10px 0 0; }
   .sheet { width: 7.7in; height: 10.2in; margin: 16px auto; background: #fff;
            display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 0.12in;
            break-after: page; box-shadow: 0 1px 4px rgba(0,0,0,.15); padding: 0; }
@@ -224,11 +266,13 @@ export const GET: RequestHandler = async ({ locals, url, params }) => {
     body { background: #fff; }
     .bar { display: none; }
     .sheet { margin: 0; box-shadow: none; width: auto; height: 10.2in; }
+    .summary { margin: 0; box-shadow: none; width: auto; padding: 0; }
     .sheet:last-child { break-after: auto; }
   }
 </style></head>
 <body>
 <div class="bar"><h1>${esc(title)}</h1><button type="button" onclick="window.print()">Print or save as PDF</button></div>
+${summary}
 ${pages.length ? pages.join("\n") : '<p class="empty">This service date has no appointments yet.</p>'}
 </body></html>`;
 
