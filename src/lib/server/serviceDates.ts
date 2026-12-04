@@ -3,7 +3,6 @@ import prisma from "#lib/prisma.ts";
 
 import {
   AppointmentBookingStatus,
-  ClientRelationship,
   EventStatus,
   HouseholdStatus,
   VolunteerAssignmentsStatus,
@@ -101,7 +100,7 @@ export async function loadServiceDates(showPast: boolean, timeZone: string) {
                 select: {
                   id: true,
                   members: {
-                    where: { relationship: ClientRelationship.PRIMARY },
+                    where: { isPrimary: true },
                     select: { firstName: true, lastName: true },
                     orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
                   },
@@ -443,7 +442,7 @@ export async function searchEligibleClients(
       status: HouseholdStatus.ACTIVE,
       members: {
         some: {
-          relationship: ClientRelationship.PRIMARY,
+          isPrimary: true,
           OR: [
             { firstName: { contains: q, mode: "insensitive" } },
             { lastName: { contains: q, mode: "insensitive" } },
@@ -462,7 +461,7 @@ export async function searchEligibleClients(
     take: 60,
     include: {
       members: {
-        where: { relationship: ClientRelationship.PRIMARY },
+        where: { isPrimary: true },
         orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
       },
       bookings: { include: { appointment: true } },

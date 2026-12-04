@@ -6,7 +6,6 @@ import prisma from "#lib/prisma.ts";
 import { requirePermission } from "#lib/utils.ts";
 import {
   AppointmentBookingStatus,
-  ClientRelationship,
   HouseholdStatus,
 } from "#prisma/enums";
 import { isMailConfigured } from "#lib/server/email/mailer.ts";
@@ -18,7 +17,7 @@ import { previewEmail, sendEmail } from "#lib/server/bookingActions.ts";
 const MANAGE = ["manage-households"];
 
 const primary = {
-  where: { relationship: ClientRelationship.PRIMARY },
+  where: { isPrimary: true },
   orderBy: { createdAt: "asc" as const },
 };
 
@@ -101,7 +100,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
           : undefined;
         if (!d) return null;
         const lead =
-          d.members.find((m) => m.relationship === ClientRelationship.PRIMARY) ??
+          d.members.find((m) => m.isPrimary) ??
           d.members[0];
         return {
           id: d.id,

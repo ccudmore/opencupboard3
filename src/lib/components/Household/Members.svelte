@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { Input, Select, } from "flowbite-svelte";
+	import { Input, Select, Checkbox } from "flowbite-svelte";
 	import { ButtonGroup, Button, Helper, Label, Drawer, Table, TableBody, TableBodyCell, TableBodyRow, TableHead, TableHeadCell, Modal } from "flowbite-svelte";
   	import { CloseCircleOutline, CheckCircleOutline, } from "flowbite-svelte-icons";
 	import { toast } from "svelte-sonner";
 	import {formattedDate} from "#lib/utils.ts"
-	import {nextIdVerificationDate,isIdVerificationNeeded} from "#lib/utils.ts"
+	import {nextIdVerificationDate,isIdVerificationNeeded,memberNeedsIdCheck} from "#lib/utils.ts"
   	import { ExclamationCircleOutline } from "flowbite-svelte-icons";
   	import { slide } from "svelte/transition";
 	import { idTypeOptions, idTypeLabels, relationshipOptions, relationshipLabels } from '#lib/labels.ts'
@@ -62,6 +62,12 @@
   	};
 
 	function toastMemberErrors(errors: { [s: string]: unknown; } | ArrayLike<unknown>) {
+		// a problem with the members as a whole (for example, no primary member)
+		const whole = (errors as { _errors?: unknown })._errors;
+		if (Array.isArray(whole) && typeof whole[0] === "string") {
+			toast(whole[0]);
+			return;
+		}
   		const rows = Object.keys(errors).map((i) => Number(i) + 1);
 		const first = Object.values(errors)[0];
 		const firstFieldErrors = first && typeof first === "object"
@@ -90,6 +96,11 @@
 
 	function actionDelete({ action }: { action: string }) {
 		if (action === "yes" && openMemberRow != null) {
+			const m = $form.members[openMemberRow];
+			if (m?.isPrimary && primaryCount === 1) {
+				toast("A household needs at least one primary member. Make another member primary first.");
+				return;
+			}
 			$form.members.splice(openMemberRow,1)
 			form.set($form) // trigger reactivation
 		}
@@ -109,7 +120,8 @@
 	let newMemberRow: number | null = null;
 
 	function addHouseholdMember() {
-		$form.members.push({firstName: '', lastName: '',});
+		// the first member of a household is a primary member; later ones are not unless ticked
+		$form.members.push({firstName: '', lastName: '', isPrimary: $form.members.length === 0, mustShowId: true});
 		newMemberRow = $form.members.length-1
 		toggleMemberDrawer($form.members.length-1)
 		form.set($form) // trigger reactivation
@@ -129,11 +141,15 @@
 	});
     let { form, errors, constraints, validateForm} = $props()
 
+	const primaryCount = $derived($form.members.filter((m: { isPrimary?: boolean }) => m.isPrimary).length);
+
 </script>
 
 <!-- ID status and the Confirm ID button, shared by the table and the phone cards -->
 {#snippet idStatus(i: number)}
-	{#if isIdVerificationNeeded($form.members[i].idCheckDate)}
+	{#if $form.members[i].mustShowId === false}
+		<span class="text-sm text-gray-500 dark:text-gray-400">ID not required</span>
+	{:else if memberNeedsIdCheck($form.members[i])}
 		<span class="inline-flex items-center gap-2 font-bold">
 			<CloseCircleOutline class="text-red-500" />
 			<Button size="sm" outline color="dark" onclick={(e: MouseEvent) => toggleIdConfirmation(i, e)}>Confirm ID</Button>
@@ -166,6 +182,7 @@
 			<TableHead>
 				<TableHeadCell>First Name</TableHeadCell>
 				<TableHeadCell>Last Name</TableHeadCell>
+				<TableHeadCell>Primary Member</TableHeadCell>
 				<TableHeadCell>Relationship</TableHeadCell>
 				<TableHeadCell>Id Status</TableHeadCell>
 			</TableHead>
@@ -179,7 +196,13 @@
 							{$form.members[i].lastName}
 						</TableBodyCell>
 						<TableBodyCell>
-							{relationshipLabels[$form.members[i].relationship as keyof typeof relationshipLabels]}
+							<!-- the row opens the drawer; ticking the box must not -->
+							<div role="presentation" onclick={(e) => e.stopPropagation()}>
+								<Checkbox aria-label="Primary member" disabled={$form.members[i].isPrimary && primaryCount === 1} bind:checked={$form.members[i].isPrimary} />
+							</div>
+						</TableBodyCell>
+						<TableBodyCell>
+							{relationshipLabels[$form.members[i].relationship as keyof typeof relationshipLabels] ?? '—'}
 						</TableBodyCell>
 						<TableBodyCell>
 							{@render idStatus(i)}
@@ -199,9 +222,12 @@
 						{$form.members[i].firstName} {$form.members[i].lastName}
 					</div>
 					<div class="text-sm text-gray-500 dark:text-gray-400">
-						{relationshipLabels[$form.members[i].relationship as keyof typeof relationshipLabels]}
+						{relationshipLabels[$form.members[i].relationship as keyof typeof relationshipLabels] ?? 'No relationship given'}
 					</div>
 				</button>
+				<label class="mt-2 flex items-center gap-2 text-sm text-gray-900 dark:text-white">
+					<Checkbox disabled={$form.members[i].isPrimary && primaryCount === 1} bind:checked={$form.members[i].isPrimary} />Primary Member
+				</label>
 				<div class="mt-3">
 					{@render idStatus(i)}
 				</div>
@@ -243,7 +269,17 @@
 			</div>
 			<div>
    				<Label for="relationship">Relationship</Label>
-				<Select class="mb-2" items={relationshipOptions} bind:value={$form.members[openMemberRow].relationship} {...$constraints.members?.relationship} required/>
+				<Select class="mb-2" items={relationshipOptions} placeholder="Not specified" bind:value={$form.members[openMemberRow].relationship} {...$constraints.members?.relationship} />
+			</div>
+			<div class="flex items-end pb-3">
+				<label class="flex items-center gap-2 text-gray-900 dark:text-white">
+					<Checkbox id="isPrimary" disabled={$form.members[openMemberRow].isPrimary && primaryCount === 1} bind:checked={$form.members[openMemberRow].isPrimary} />Primary Member
+				</label>
+			</div>
+			<div class="flex items-end pb-3">
+				<label class="flex items-center gap-2 text-gray-900 dark:text-white">
+					<Checkbox id="mustShowId" bind:checked={$form.members[openMemberRow].mustShowId} />Must show ID
+				</label>
 			</div>
 			<div>
    				<Label for="phone">Phone Number</Label>

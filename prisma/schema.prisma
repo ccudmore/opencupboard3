@@ -270,7 +270,6 @@ enum ClientIdentificationType {
 }
 
 enum ClientRelationship {
-  PRIMARY
   SPOUSE
   PARENT
   CHILD
@@ -289,6 +288,8 @@ model Client {
   birthYear             Int?
   idCheckDate           DateTime?
   relationship          ClientRelationship?
+  mustShowId            Boolean                   @default(true) // false: left out of the household's ID checks
+  isPrimary             Boolean                   @default(false) // shown in the household topper, used as the contact on letters and lists
   memberOf              Household                 @relation("HouseholdMembership", fields: [householdMembershipId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   householdMembershipId String
   createdAt             DateTime                  @default(now())

@@ -1,6 +1,6 @@
 import type { Prisma } from "#prisma/client";
 import prisma from "#lib/prisma.ts";
-import { HouseholdStatus, ClientRelationship } from "#prisma/browser";
+import { HouseholdStatus } from "#prisma/browser";
 
 export const GUEST_PAGE_SIZE = 10;
 
@@ -22,7 +22,7 @@ export async function searchHousehold({
   const compactTerm = term.replace(/\s+/g, "");
 
   const guestWhere: Prisma.ClientWhereInput = {
-    relationship: ClientRelationship.PRIMARY,
+    isPrimary: true,
     ...(!showNonActive && { memberOf: { status: HouseholdStatus.ACTIVE } }),
     //    ...(!showNonActive && { memberOf: { status: 'Active' } }),
     ...(term && {
@@ -54,7 +54,7 @@ export async function searchHousehold({
     where: { id: { in: ids } },
     include: {
       members: {
-        where: { relationship: ClientRelationship.PRIMARY },
+        where: { isPrimary: true },
         orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
       },
     },

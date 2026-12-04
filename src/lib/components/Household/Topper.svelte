@@ -2,19 +2,18 @@
 	import { CloseCircleOutline, CheckCircleOutline } from "flowbite-svelte-icons";
 	import { Select, Label } from "flowbite-svelte";
 	import { SHOW_HOUSEHOLD_SIZE, CHILD_AGE_LIMIT } from "$app/env/public";
-	import { isIdVerificationNeeded, formattedDate, calculateFamilySize, calculateChildCount, calculateNextServiceDate } from "#lib/utils.ts"; 
+	import { memberNeedsIdCheck, formattedDate, calculateFamilySize, calculateChildCount, calculateNextServiceDate } from "#lib/utils.ts"; 
 	import {householdStatusOptions} from '#lib/labels.ts'
-	import { ClientRelationship } from '#prisma/enums';
 
 	let { form, errors, constraints, bookings, enhance } = $props();
 
 	const primaryMembers = $derived(
-		($form.members ?? []).filter((m: { relationship: ClientRelationship }) => m.relationship === ClientRelationship.PRIMARY)
+		($form.members ?? []).filter((m: { isPrimary?: boolean }) => m.isPrimary)
 	);
 
 	const idNeeded = $derived(
-		$form?.members?.some((item: { idCheckDate: Date | null | undefined }) =>
-			isIdVerificationNeeded(item?.idCheckDate)
+		$form?.members?.some((item: { mustShowId?: boolean; idCheckDate: Date | null | undefined }) =>
+			memberNeedsIdCheck(item)
 		)
 	);
 

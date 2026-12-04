@@ -13,7 +13,7 @@ import { redirect } from "@sveltejs/kit";
 import { requirePermission } from "#lib/utils.ts";
 import { geocodeHouseholdLater } from "#lib/server/geocode.ts";
 import { randomInt } from "node:crypto";
-import { ClientRelationship, HouseholdStatus } from "#prisma/enums";
+import { HouseholdStatus } from "#prisma/enums";
 
 export const load: PageServerLoad = async ({ locals, url }) => {
   requirePermission(locals?.user?.permissions, url, ["manage-households"]);
@@ -79,7 +79,7 @@ export const actions: Actions = {
               email: email,
               phone: phone,
               createdBy: locals.user?.id ?? "system",
-              relationship: ClientRelationship.PRIMARY,
+              isPrimary: true,
             },
           },
         };

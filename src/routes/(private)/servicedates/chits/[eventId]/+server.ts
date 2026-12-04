@@ -3,12 +3,11 @@ import type { RequestHandler } from "./$types";
 import { TIMEZONE } from "$app/env/private";
 import { SHOW_HOUSEHOLD_SIZE } from "$app/env/public";
 import prisma from "#lib/prisma.ts";
-import { requirePermission, isIdVerificationNeeded } from "#lib/utils.ts";
+import { requirePermission, memberNeedsIdCheck } from "#lib/utils.ts";
 import { calculateChildCount, calculateFamilySize } from "#lib/utils.ts";
 import { HOLDS_APPOINTMENT } from "#lib/server/bookingActions.ts";
 import { datedRequestTypes } from "#lib/datedRequestTypes.ts";
 import {
-  ClientRelationship,
   DatedRequestStatus,
   AppointmentBookingStatus,
 } from "#prisma/enums";
@@ -80,6 +79,8 @@ export const GET: RequestHandler = async ({ locals, url, params }) => {
                       firstName: true,
                       lastName: true,
                       relationship: true,
+                      isPrimary: true,
+                      mustShowId: true,
                       birthYear: true,
                       idCheckDate: true,
                     },
@@ -128,11 +129,11 @@ export const GET: RequestHandler = async ({ locals, url, params }) => {
     }
     const members = household.members;
     const primary = members
-      .filter((m) => m.relationship === ClientRelationship.PRIMARY)
+      .filter((m) => m.isPrimary)
       .map((m) => `${m.firstName} ${m.lastName}`.trim())
       .join(" & ");
     const needsId = members
-      .filter((m) => isIdVerificationNeeded(m.idCheckDate))
+      .filter((m) => memberNeedsIdCheck(m))
       .map((m) => `${m.firstName} ${m.lastName}`.trim());
     const asMembers = members as unknown as HouseholdMember[];
     const size = `${members.length} (${calculateFamilySize(asMembers)})`;

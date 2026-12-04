@@ -1,6 +1,5 @@
 import { z } from "zod";
 import prisma from "#lib/prisma.ts";
-import { ClientRelationship } from "#prisma/enums";
 import { BETTER_AUTH_URL } from "$app/env/private";
 import { ORGANIZATION_NAME } from "$app/env/public";
 import { isMailConfigured, sendMail } from "./mailer";
@@ -17,7 +16,7 @@ export async function sendApprovalEmail(
   const household = await prisma.household.findUnique({
     where: { id: householdId },
     include: {
-      members: { where: { relationship: ClientRelationship.PRIMARY } },
+      members: { where: { isPrimary: true } },
     },
   });
   if (!household?.uniqueId) return [];

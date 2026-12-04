@@ -5,7 +5,6 @@ import { houseNumber, sameAddress } from "#lib/addressMatch.ts";
 import prisma from "#lib/prisma.ts";
 import {
   AppointmentBookingStatus,
-  ClientRelationship,
   EventStatus,
   HouseholdStatus,
 } from "#prisma/enums";
@@ -78,7 +77,7 @@ async function householdFor(rawId: unknown) {
     where: { uniqueId },
     include: {
       members: {
-        where: { relationship: ClientRelationship.PRIMARY },
+        where: { isPrimary: true },
         select: { firstName: true, lastName: true },
       },
     },
@@ -425,7 +424,7 @@ export async function register(ip: string, data: Record<string, unknown>) {
               lastName: d.lastName,
               email: d.email ? d.email.toLowerCase() : null,
               phone: d.phone || null,
-              relationship: ClientRelationship.PRIMARY,
+              isPrimary: true,
               createdBy: "public-signup",
             },
           },

@@ -53,7 +53,6 @@ export const idTypeOptions = Object.entries(idTypeLabels).map(
 );
 
 export const relationshipLabels = {
-  PRIMARY: "Primary",
   SPOUSE: "Spouse",
   PARENT: "Parent",
   CHILD: "Child",

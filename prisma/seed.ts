@@ -140,8 +140,8 @@ const household: Prisma.HouseholdCreateInput = {
         birthYear: 1980 + i,
         email: `sample${i + 1}@example.com`,
         phone: "613-555-0100",
-        relationship:
-          i < 2 ? ClientRelationship.PRIMARY : ClientRelationship.OTHER,
+        isPrimary: i < 2,
+        relationship: i < 2 ? undefined : ClientRelationship.OTHER,
         createdBy: "Seed",
       })),
     },

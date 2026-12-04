@@ -1,7 +1,6 @@
 import { z } from "zod";
 import prisma from "#lib/prisma.ts";
 import type { Prisma } from "#prisma/client";
-import { ClientRelationship } from "#prisma/enums";
 import { TIMEZONE } from "$app/env/private";
 import { ORGANIZATION_NAME } from "$app/env/public";
 import { isMailConfigured, sendMail } from "./mailer";
@@ -59,7 +58,7 @@ function fullName(m: { firstName: string; lastName: string }): string {
 /** Primary members of the household who have a usable email address. */
 export function recipientsFor(booking: EmailBooking): Recipient[] {
   return booking.household.members
-    .filter((m) => m.relationship === ClientRelationship.PRIMARY)
+    .filter((m) => m.isPrimary)
     .map((m) => ({ name: fullName(m), email: (m.email ?? "").trim() }))
     .filter((r) => z.email().safeParse(r.email).success);
 }
@@ -75,7 +74,7 @@ export function buildVars(
   options: { organization: string; timeZone: string },
 ): TemplateVars {
   const primaries = booking.household.members.filter(
-    (m) => m.relationship === ClientRelationship.PRIMARY,
+    (m) => m.isPrimary,
   );
   const appt = booking.appointment;
   // An unscheduled booking may still have a planned day, time and place

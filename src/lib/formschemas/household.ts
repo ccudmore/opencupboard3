@@ -103,12 +103,16 @@ export const householdSchema = z.object({
         ),
       //            relationship: z.string().nullish(),
       relationship: z.enum(ClientRelationship).optional().nullable(),
+      isPrimary: z.boolean().default(false),
+      mustShowId: z.boolean().default(true),
       birthYear: z.int().optional().nullable(),
       idCheckDate: z.date().optional().nullable(),
       createdAt: z.date().optional(),
       createdBy: z.string().nullish(),
     }),
-  ),
+  ).refine((members) => members.some((m) => m.isPrimary), {
+    message: "A household needs at least one primary member",
+  }),
   datedRequests: z.array(
     z.object({
       id: z.string().optional(),

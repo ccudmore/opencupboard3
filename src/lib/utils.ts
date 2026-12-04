@@ -50,6 +50,14 @@ export function isIdVerificationNeeded(date: Date | undefined | null) {
   return date == null || date.getTime() + getIdValidityMillis() < now;
 }
 
+/** Does this member's ID still need to be checked? Members who don't have to show ID never do. */
+export function memberNeedsIdCheck(m: {
+  mustShowId?: boolean | null;
+  idCheckDate?: Date | null;
+}) {
+  return m.mustShowId !== false && isIdVerificationNeeded(m.idCheckDate);
+}
+
 export function calculateNextServiceDate(bookings: BookingWithAppointment[]) {
   const times = (bookings as any[]).// unscheduled bookings have no appointment, so they don't count
   filter((b) => b.status !== AppointmentBookingStatus.CANCELLED && b.appointment).map((b) => new Date(b.appointment.startTime).getTime());

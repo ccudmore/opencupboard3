@@ -29,12 +29,12 @@
     searchOpen = false
   })
 </script>
-<Navbar class="relative mx-10 sm:mx-0">
+<Navbar class="relative px-3 sm:mx-0 sm:px-0">
   <!--NavDrawer/-->
   <AppsMenu />
-  <NavBrand href="/" class="mx-10">
+  <NavBrand href="/" class="mx-2 min-w-0 sm:mx-10">
   	<Logo class="h-8" />
-    <span class="ml-px self-center text-xl font-semibold whitespace-nowrap sm:text-2xl dark:text-white">{organizationName}</span>
+    <span class="ml-px self-center truncate text-xl font-semibold whitespace-nowrap sm:text-2xl dark:text-white">{organizationName}</span>
   </NavBrand>
   <!-- one search box: a bar under the navbar on small screens (when opened), inline from lg up -->
   <div
@@ -48,7 +48,7 @@
     </form>
     -->
   </div>
-  <div class="ms-auto flex items-center text-gray-500 sm:order-2 dark:text-gray-300">
+  <div class="ms-auto flex shrink-0 items-center text-gray-500 sm:order-2 dark:text-gray-300">
     <!--AppsMenu /-->
     <button
       type="button"
