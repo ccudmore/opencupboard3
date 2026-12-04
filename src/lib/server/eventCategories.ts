@@ -7,7 +7,8 @@ import prisma from "#lib/prisma.ts";
 //
 // Events, assignments, volunteer needs and volunteer skills point at categories and roles by id, so
 // renaming one never touches them. Service Date and Appointment are built in (the code depends on
-// them): they can be seen here but not changed.
+// them): their volunteer roles can be changed here, but they can't be renamed, recoloured, made
+// inactive, moved or deleted.
 
 const MAX_NAME = 60;
 const COLOR = /^#[0-9a-fA-F]{6}$/;
@@ -22,7 +23,7 @@ function handleError(err: unknown) {
 const notFound = (what: string) =>
   fail(404, { message: `That ${what} no longer exists.` });
 
-const LOCKED = "Service Date and Appointment are built in and can't be changed.";
+const LOCKED = "Service Date and Appointment are built in, so only their volunteer roles can be changed.";
 
 /** A name that is 1 to 60 characters and isn't used (ignoring capitals) by another of the same kind. */
 async function checkName(
@@ -58,7 +59,7 @@ export async function listEventConfig() {
     prisma.eventRole.findMany({
       orderBy: { name: "asc" },
       include: {
-        categories: { select: { category: { select: { builtIn: true } } } },
+        categories: { select: { categoryId: true } },
         _count: { select: { assignments: true, needs: true, volunteers: true } },
       },
     }),
@@ -77,8 +78,6 @@ export async function listEventConfig() {
       id: r.id,
       name: r.name,
       categories: r.categories.length,
-      /** Used by a built-in category: can't be deleted */
-      locked: r.categories.some((c) => c.category.builtIn),
       assignments: r._count.assignments,
       needs: r._count.needs,
       skills: r._count.volunteers,
@@ -124,9 +123,9 @@ function parseIds(raw: FormDataEntryValue | null): string[] {
 
 export async function updateCategory(formData: FormData) {
   const categoryId = text(formData, "categoryId");
-  const name = text(formData, "name");
-  const color = text(formData, "color");
-  const active = text(formData, "active") === "true";
+  let name = text(formData, "name");
+  let color = text(formData, "color");
+  let active = text(formData, "active") === "true";
   const roleIds = parseIds(formData.get("roleIds"));
 
   const existing = await prisma.eventCategory.findUnique({
@@ -134,11 +133,16 @@ export async function updateCategory(formData: FormData) {
     include: { roles: { select: { roleId: true } } },
   });
   if (!existing) return notFound("category");
-  if (existing.builtIn) return fail(403, { message: LOCKED });
-
-  const problem = await checkName("category", name, categoryId);
-  if (problem) return fail(400, { message: problem });
-  if (!COLOR.test(color)) return fail(400, { message: "Choose a colour." });
+  if (existing.builtIn) {
+    // built in: only the roles change
+    name = existing.name;
+    color = existing.color;
+    active = existing.active;
+  } else {
+    const problem = await checkName("category", name, categoryId);
+    if (problem) return fail(400, { message: problem });
+    if (!COLOR.test(color)) return fail(400, { message: "Choose a colour." });
+  }
 
   const known = await prisma.eventRole.findMany({
     where: { id: { in: roleIds } },
@@ -266,15 +270,10 @@ export async function deleteRole(formData: FormData) {
   const role = await prisma.eventRole.findUnique({
     where: { id: roleId },
     include: {
-      categories: { select: { category: { select: { builtIn: true } } } },
       _count: { select: { assignments: true, needs: true, volunteers: true } },
     },
   });
   if (!role) return notFound("role");
-  if (role.categories.some((c) => c.category.builtIn))
-    return fail(403, {
-      message: "This role is used by Service Date, which is built in, so it can't be deleted.",
-    });
   const { assignments, needs, volunteers } = role._count;
   if (assignments + needs + volunteers > 0)
     return fail(409, {

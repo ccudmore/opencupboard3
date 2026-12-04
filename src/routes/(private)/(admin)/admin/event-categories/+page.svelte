@@ -96,7 +96,7 @@
 	{#each data.categories as c, i (c.id)}
 		<li class="flex items-center gap-3 px-4 py-3">
 			<span class="h-5 w-5 shrink-0 rounded-full border border-gray-300" style="background:{c.color}"></span>
-			<button type="button" class="min-w-0 flex-1 text-left" disabled={c.builtIn} onclick={() => openEdit(c)}>
+			<button type="button" class="min-w-0 flex-1 text-left" onclick={() => openEdit(c)}>
 				<div class="flex flex-wrap items-center gap-2 font-semibold text-gray-900 dark:text-white">
 					{c.name}
 					{#if c.builtIn}<LockSolid class="h-3.5 w-3.5 text-gray-400" aria-label="Built in" />{/if}
@@ -120,7 +120,7 @@
 		</li>
 	{/each}
 </ul>
-<p class="hint px-4 pt-2">Service Date and Appointment are built in and can't be changed.</p>
+<p class="hint px-4 pt-2">Service Date and Appointment are built in: you can change their volunteer roles, but not their name, colour or availability.</p>
 
 <Drawer placement="bottom" bind:open class={drawerClass}>
 	<div class="mx-auto w-full max-w-3xl min-w-0 space-y-5 px-4 pt-2 pb-8">
@@ -129,15 +129,17 @@
 		<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 			<div class="min-w-0">
 				<Label for="cat-name">Name</Label>
-				<Input id="cat-name" autocomplete="off" maxlength={60} bind:value={f.name} onkeydown={ignoreEnter} />
+				<Input id="cat-name" autocomplete="off" maxlength={60} disabled={editing?.builtIn} bind:value={f.name} onkeydown={ignoreEnter} />
 			</div>
 			<div class="min-w-0">
 				<Label for="cat-color">Colour</Label>
-				<input id="cat-color" type="color" class="h-10 w-20 cursor-pointer rounded border border-gray-300" bind:value={f.color} />
+				<input id="cat-color" type="color" disabled={editing?.builtIn} class="h-10 w-20 cursor-pointer rounded border border-gray-300" bind:value={f.color} />
 			</div>
 		</div>
 
-		{#if editing}
+		{#if editing?.builtIn}
+			<p class="hint">Built in: the name, colour and availability can't be changed. You can choose its volunteer roles.</p>
+		{:else if editing}
 			<Toggle bind:checked={f.active}>Offered for new events</Toggle>
 		{/if}
 
@@ -160,7 +162,7 @@
 				{busy ? 'Saving…' : editing ? 'Save' : 'Add category'}
 			</Button>
 			<Button type="button" outline color="dark" onclick={() => (open = false)}>Close</Button>
-			{#if editing}
+			{#if editing && !editing.builtIn}
 				<Button type="button" outline color="red" class="ml-auto" disabled={busy || editing.events > 0} onclick={() => (confirmDelete = true)}>Delete</Button>
 			{/if}
 		</div>

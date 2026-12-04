@@ -76,7 +76,7 @@
 				<span class="hint">{r.categories} categor{r.categories === 1 ? 'y' : 'ies'}, {roleUse(r)} in use</span>
 				<div class="ml-auto flex gap-1">
 					<Button size="xs" outline color="dark" onclick={() => ((renaming = r), (renameTo = r.name), (roleError = ''))}>Rename</Button>
-					<Button size="xs" outline color="red" disabled={r.locked || roleUse(r) > 0} title={r.locked ? 'Used by Service Date' : roleUse(r) > 0 ? 'In use' : ''} onclick={() => (roleToDelete = r)}>Delete</Button>
+					<Button size="xs" outline color="red" disabled={roleUse(r) > 0} title={roleUse(r) > 0 ? 'In use' : ''} onclick={() => (roleToDelete = r)}>Delete</Button>
 				</div>
 			{/if}
 		</li>
