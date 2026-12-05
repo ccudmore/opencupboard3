@@ -21,6 +21,11 @@
 			text: 'The number of active volunteers at the end of each month.'
 		},
 		{
+			href: '/reports/requests',
+			title: 'Requests',
+			text: 'Dated requests by type, status and date. Prayer requests show initials only.'
+		},
+		{
 			href: '/reports/household-heatmap',
 			title: 'Household heat map',
 			text: 'Where active households are concentrated, shown on a map. Locations are approximate (about 500 m).'

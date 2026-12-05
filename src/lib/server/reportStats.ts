@@ -32,6 +32,21 @@ function offsetMs(utcMs: number): number {
   );
 }
 
+/** Midnight at the start of a calendar day ("2026-12-05") in the configured time zone; null if not a date. */
+export function startOfLocalDay(ymd: string, addDays = 0): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!m) return null;
+  const guess = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + addDays);
+  const first = guess - offsetMs(guess);
+  const second = guess - offsetMs(first);
+  return new Date(second);
+}
+
+/** Today's date as "YYYY-MM-DD" in the configured time zone. */
+export function todayLocal(): string {
+  return new Date().toLocaleDateString("en-CA", { timeZone: TIMEZONE });
+}
+
 /** Midnight at the start of a month (month0 = 0 for January) in the configured time zone. */
 function startOfMonth(year: number, month0: number): Date {
   const guess = Date.UTC(year, month0, 1);
