@@ -36,6 +36,8 @@ export function browserLang(prefs: readonly string[]): Lang {
 type Dict = Record<string, string>;
 
 const fr: Dict = {
+  "The check was not completed. Please try again.":
+    "La vérification n'a pas été complétée. Veuillez réessayer.",
   "Important: at your first service date, every member of your household must show ID that includes their address.":
     "Important : lors de votre première date de service, chaque membre de votre ménage doit présenter une pièce d'identité indiquant son adresse.",
   "Book an appointment": "Prendre rendez-vous",
@@ -145,6 +147,8 @@ const fr: Dict = {
 };
 
 const es: Dict = {
+  "The check was not completed. Please try again.":
+    "No se completó la verificación. Inténtelo de nuevo.",
   "Important: at your first service date, every member of your household must show ID that includes their address.":
     "Importante: en su primera fecha de servicio, cada miembro de su hogar debe presentar una identificación que incluya su dirección.",
   "Book an appointment": "Reservar una cita",
@@ -250,6 +254,8 @@ const es: Dict = {
 };
 
 const ar: Dict = {
+  "The check was not completed. Please try again.":
+    "لم تكتمل عملية التحقق. يُرجى المحاولة مرة أخرى.",
   "Important: at your first service date, every member of your household must show ID that includes their address.":
     "مهم: في أول موعد خدمة لكم، يجب على كل فرد من أفراد أسرتكم إبراز هوية تتضمن عنوانه.",
   "Book an appointment": "حجز موعد",

@@ -689,6 +689,31 @@ async function saveVolunteerAssignments(
       wanted.set(id, role);
     }
 
+    // Only active volunteers can be added (someone already on the event who has since been
+    // archived stays on it until removed)
+    const onEvent = new Set(
+      (
+        await prisma.volunteerAssignments.findMany({
+          where: {
+            eventId: dbEvent.id,
+            status: { not: VolunteerAssignmentsStatus.CANCELLED },
+          },
+          select: { volunteerId: true },
+        })
+      ).map((a) => a.volunteerId),
+    );
+    const notActive = await prisma.volunteer.findMany({
+      where: {
+        id: { in: [...wanted.keys()].filter((id) => !onEvent.has(id)) },
+        status: { not: "ACTIVE" },
+      },
+      select: { firstName: true, lastName: true },
+    });
+    if (notActive.length)
+      return `Only active volunteers can be assigned (${notActive
+        .map((v) => `${v.firstName} ${v.lastName}`.trim())
+        .join(", ")}).`;
+
     await prisma.$transaction(async (tx) => {
       const existing = await tx.volunteerAssignments.findMany({
         where: { eventId: dbEvent.id },

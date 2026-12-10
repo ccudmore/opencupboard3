@@ -416,6 +416,7 @@ model HouseholdStatusChange {
 }
 
 enum VolunteerStatus {
+  PENDING // applied on the public volunteer sign-up page; no login yet, waiting for review
   ACTIVE
   ARCHIVED
 }
@@ -439,9 +440,14 @@ model Volunteer {
   trainingCourses Json?
   assignments     VolunteerAssignments[]
   documents       VolunteerDocument[]
-  // Every volunteer is a user: the login, the email and the Volunteer role live on the user.
-  user            User                    @relation(fields: [userId], references: [id], onDelete: Restrict)
-  userId          String                  @unique
+  // Every active or archived volunteer is a user: the login, the email and the Volunteer role live on
+  // the user. Someone who applied on the public sign-up page (status PENDING) has no user yet; one is
+  // made when they are approved.
+  user            User?                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  userId          String?                 @unique
+  applicantEmail  String? // given on the sign-up page; becomes the user's email on approval
+  applicationNote String? // "anything else we should know" from the sign-up page
+  rejectionReason String? // why a pending application was declined
   status          VolunteerStatus         @default(ACTIVE)
   archivedAt      DateTime?
   createdAt       DateTime                @default(now())

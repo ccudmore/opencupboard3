@@ -44,6 +44,10 @@ export const variables = defineEnvVars({
 		}
 	},
 	CSP_ENFORCE: { schema: (input) => input },
+	// Cloudflare Turnstile (the "I am not a robot" check on the public sign-up pages). Set both to turn it
+	// on; without them there is no check.
+	TURNSTILE_SITE_KEY: { schema: (input: string | undefined) => input?.trim() ?? '' },
+	TURNSTILE_SECRET_KEY: { schema: (input: string | undefined) => input?.trim() ?? '' },
 	TIMEZONE: { 
 		schema: (input: string | undefined) => input?.trim() || 'America/Toronto'
 	},

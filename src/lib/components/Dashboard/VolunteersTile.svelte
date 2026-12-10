@@ -2,12 +2,15 @@
 	import Tile from './Tile.svelte';
 
 	type DateRow = { id: string; title: string; start: Date | string; place: string; href: string; booked: number; needed: number };
-	let { dates, pending, timeZone }: { dates: DateRow[]; pending: number; timeZone: string } = $props();
+	let { dates, pending, applications = 0, timeZone }: { dates: DateRow[]; pending: number; applications?: number; timeZone: string } = $props();
 
 	const fmt = $derived(new Intl.DateTimeFormat('en-CA', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone }));
 </script>
 
 <Tile title="Volunteers" href="/volunteers/shifts" linkLabel="Shifts">
+	<p class="mb-1 text-gray-900 dark:text-white">
+		<a class="underline" href="/volunteers/pending"><strong>{applications}</strong> {applications === 1 ? 'new volunteer is' : 'new volunteers are'} waiting for review</a>
+	</p>
 	<p class="mb-3 text-gray-900 dark:text-white">
 		<a class="underline" href="/volunteers/shifts"><strong>{pending}</strong> {pending === 1 ? 'volunteer sign-up is' : 'volunteer sign-ups are'} waiting for approval</a>
 	</p>

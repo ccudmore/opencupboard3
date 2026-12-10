@@ -3,6 +3,7 @@
 	import { DEFAULT_CITY } from '$app/env/public';
 	import { callAction } from '#lib/client/callAction.ts';
 	import Logo from '#lib/Logo.svelte';
+	import Captcha from '#lib/components/Captcha.svelte';
 	import { onMount } from 'svelte';
 	import { LANGUAGES, DEFAULT_LANG, browserLang, isLang, makeT, type Lang } from '#lib/i18n/book.ts';
 
@@ -129,6 +130,8 @@
 		adults: '1', children: '0', notes: '', website: ''
 	});
 	let diet = $state<string[]>([]);
+	let captchaToken = $state('');
+	let captcha: ReturnType<typeof Captcha> | undefined = $state();
 
 	async function register(e: SubmitEvent) {
 		e.preventDefault();
@@ -137,10 +140,12 @@
 		const body = new FormData();
 		for (const [k, v] of Object.entries(f)) body.set(k, v);
 		for (const d of diet) body.append('dietaryRestrictions', d);
+		body.set('captchaToken', captchaToken);
 		const r = await callAction('register', body);
 		busy = false;
 		if (!r.ok) {
 			error = r.message;
+			void captcha?.reload(); // each question works once
 			return;
 		}
 		step = 'registered';
@@ -301,6 +306,9 @@
 				</div>
 			</fieldset>
 			<div class="sm:col-span-2"><Label for="no" class="mb-2">{t('Anything else we should know?')}</Label><Textarea id="no" rows={3} maxlength={1000} bind:value={f.notes} /></div>
+			<div class="sm:col-span-2">
+				<Captcha bind:this={captcha} language={lang} bind:token={captchaToken} />
+			</div>
 			<!-- only a bot fills this in -->
 			<div class="absolute left-[-9999px]" aria-hidden="true"><label>Website<input tabindex="-1" autocomplete="off" bind:value={f.website} /></label></div>
 			<div class="flex flex-wrap gap-3 sm:col-span-2">

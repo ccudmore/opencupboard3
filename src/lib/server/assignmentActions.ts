@@ -65,7 +65,7 @@ export async function createAssignment(
     const [volunteer, event] = await Promise.all([
       prisma.volunteer.findUnique({
         where: { id: volunteerId },
-        select: { id: true },
+        select: { id: true, status: true },
       }),
       prisma.event.findUnique({
         where: { id: eventId },
@@ -78,6 +78,8 @@ export async function createAssignment(
     ]);
     if (!volunteer)
       return fail(404, { message: "This volunteer no longer exists." });
+    if (volunteer.status !== "ACTIVE")
+      return fail(409, { message: "Only active volunteers can be assigned." });
     if (!event || event.status !== EventStatus.ACTIVE)
       return fail(409, { message: "That event is not available." });
 

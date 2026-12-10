@@ -66,6 +66,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
     },
   });
   if (!volunteer) throw error(404, "Volunteer not found");
+  // an applicant has no login or profile to edit yet: they are reviewed in the pending queue
+  if (volunteer.status === "PENDING") throw redirect(303, "/volunteers/pending");
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const {
@@ -115,7 +117,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
   return {
     form,
     status: volunteer.status,
-    account: await accountInfo(userId),
+    account: userId ? await accountInfo(userId) : null,
     assignments,
     events: await eventsToChooseFrom(),
     // the roles offered by each type of event, and the roles a volunteer can have the skill for
@@ -241,6 +243,7 @@ export const actions: Actions = {
       select: { userId: true },
     });
     if (!v) return fail(404, { message: "This volunteer no longer exists." });
+    if (!v.userId) return fail(409, { message: "This person has no login yet." });
     const r = await sendAccountLink(v.userId, kind);
     return r.ok ? { success: true } : fail(r.status, { message: r.message });
   },

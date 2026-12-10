@@ -173,10 +173,10 @@ export async function signUp(
           },
         });
         if (!volunteer) return fail(404, "Volunteer not found.");
-        if (volunteer.status === "ARCHIVED")
+        if (volunteer.status !== "ACTIVE")
           return fail(
             403,
-            "Your volunteer profile is archived. Ask a volunteer coordinator.",
+            "Your volunteer profile isn't active. Ask a volunteer coordinator.",
           );
         if (!volunteer.skills.some((s) => s.role.name === role))
           return fail(

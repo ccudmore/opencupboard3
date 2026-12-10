@@ -60,11 +60,12 @@ async function handleAuthentication({ event, resolve }: Parameters<Handle>[0]) {
 }
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://challenges.cloudflare.com",
+  "frame-src https://challenges.cloudflare.com",
   "worker-src 'self' blob:",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.googleusercontent.com",
-  "connect-src 'self' https://nominatim.openstreetmap.org https://api.maptiler.com",
+  "connect-src 'self' https://nominatim.openstreetmap.org https://api.maptiler.com https://challenges.cloudflare.com",
   "font-src 'self' data:",
   "object-src 'none'",
   "base-uri 'self'",

@@ -120,7 +120,7 @@ export async function notifyVolunteer(
       where: { id: volunteerId },
       select: { userId: true },
     });
-    return v ? notify(v.userId, input) : 0;
+    return v?.userId ? notify(v.userId, input) : 0; // a pending applicant has no login
   } catch (err) {
     console.error("Could not send a notification:", err);
     return 0;

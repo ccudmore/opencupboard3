@@ -34,7 +34,7 @@ export function recipientsFor(a: EmailAssignment): Recipient[] {
   const name = `${a.volunteer.firstName} ${a.volunteer.lastName}`.trim();
   const seen = new Set<string>();
   const out: Recipient[] = [];
-  for (const raw of [a.volunteer.user.email, a.volunteer.email2]) {
+  for (const raw of [a.volunteer.user?.email, a.volunteer.email2]) {
     const email = (raw ?? "").trim();
     if (!z.email().safeParse(email).success || seen.has(email.toLowerCase()))
       continue;

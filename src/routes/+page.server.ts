@@ -7,6 +7,7 @@ import {
   pendingAppointmentCount,
   pendingExpenseCount,
   pendingSignupCount,
+  pendingApplicationCount,
   upcomingServiceDates,
 } from "#lib/server/dashboard.ts";
 
@@ -30,6 +31,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     pendingAppointments,
     pendingExpenses,
     pendingSignups,
+    pendingApplications,
     myShifts,
   ] = await Promise.all([
     wantsAppointments || wantsVolunteers
@@ -38,6 +40,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     wantsAppointments ? pendingAppointmentCount() : Promise.resolve(0),
     wantsExpenses ? pendingExpenseCount() : Promise.resolve(0),
     wantsVolunteers ? pendingSignupCount() : Promise.resolve(0),
+    wantsVolunteers ? pendingApplicationCount() : Promise.resolve(0),
     isVolunteer ? myUpcomingShifts(user.id) : Promise.resolve([]),
   ]);
 
@@ -70,6 +73,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
             ...d.volunteers,
           })),
           pending: pendingSignups,
+          applications: pendingApplications,
         }
       : null,
   };

@@ -63,6 +63,7 @@
 				/>
 			</div>
 			<div class="flex flex-wrap gap-2 md:ml-auto">
+				<Button outline color="dark" class="shrink-0" onclick={() => goto('/volunteers/pending')}>Applications{#if data.pendingApplications} ({data.pendingApplications}){/if}</Button>
 				<Button outline color="dark" class="shrink-0" onclick={() => goto('/volunteers/shifts')}>Shifts</Button>
 				<Button outline color="dark" class="shrink-0" onclick={() => goto('/volunteers/new')}>
 					<PlusOutline class="mr-2 h-3.5 w-3.5" />New Volunteer
@@ -87,7 +88,7 @@
 							<TableBodyRow class="cursor-pointer" onclick={() => goto(`/volunteers/${v.id}`)}>
 								<TableBodyCell>{v.lastName}, {v.firstName}{#if v.status === 'ARCHIVED'} <Badge color="yellow" class="ms-1">Archived</Badge>{/if}</TableBodyCell>
 								<TableBodyCell>{v.phone1 ?? ''}</TableBodyCell>
-								<TableBodyCell>{v.user.email}</TableBodyCell>
+								<TableBodyCell>{v.user?.email ?? v.applicantEmail ?? ''}</TableBodyCell>
 								<TableBodyCell>{v.city ?? ''}</TableBodyCell>
 							</TableBodyRow>
 						{/each}
@@ -101,9 +102,9 @@
 					<li>
 						<a href={`/volunteers/${v.id}`} class="block px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-700">
 							<div class="truncate font-semibold text-gray-900 dark:text-white">{v.firstName} {v.lastName}{#if v.status === 'ARCHIVED'} (archived){/if}</div>
-							{#if v.phone1 || v.user.email}
+							{#if v.phone1 || v.user?.email || v.applicantEmail}
 								<div class="mt-0.5 truncate hint">
-									{[v.phone1, v.user.email].filter(Boolean).join(' · ')}
+									{[v.phone1, v.user?.email ?? v.applicantEmail].filter(Boolean).join(' · ')}
 								</div>
 							{/if}
 							{#if v.city}

@@ -1,5 +1,6 @@
 import type { PageServerLoad } from "./$types";
 import { requirePermission } from "#lib/utils.ts";
+import { pendingApplicationCount } from "#lib/server/dashboard.ts";
 import {
   searchVolunteer,
   parseVolunteerSearchParams,
@@ -7,5 +8,8 @@ import {
 
 export const load: PageServerLoad = async ({ locals, url }) => {
   requirePermission(locals?.user?.permissions, url, ["manage-volunteers"]);
-  return searchVolunteer(parseVolunteerSearchParams(url.searchParams));
+  return {
+    ...(await searchVolunteer(parseVolunteerSearchParams(url.searchParams))),
+    pendingApplications: await pendingApplicationCount(),
+  };
 };

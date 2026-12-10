@@ -52,7 +52,7 @@ function peopleOf(event: EmailEvent, includeGuests: boolean): Person[] {
   for (const a of event.volunteers) {
     const emails = [
       ...new Set(
-        [a.volunteer.user.email, a.volunteer.email2]
+        [a.volunteer.user?.email, a.volunteer.email2]
           .filter(validEmail)
           .map((e) => e!.trim()),
       ),

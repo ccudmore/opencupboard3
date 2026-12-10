@@ -613,12 +613,17 @@ export async function addVolunteerToService(
     }),
     prisma.volunteer.findUnique({
       where: { id: volunteerId },
-      select: { skills: { select: { role: { select: { name: true } } } } },
+      select: {
+        status: true,
+        skills: { select: { role: { select: { name: true } } } },
+      },
     }),
   ]);
   if (!event || event.status !== EventStatus.ACTIVE)
     return fail(409, "That service date is not available.");
   if (!volunteer) return fail(404, "Volunteer not found.");
+  if (volunteer.status !== "ACTIVE")
+    return fail(409, "Only active volunteers can be assigned.");
   if (!volunteer.skills.some((s) => s.role.name === role))
     return fail(403, `That volunteer doesn't have the ${role} skill.`);
 

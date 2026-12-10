@@ -10,6 +10,7 @@ import {
 } from "#prisma/enums";
 import { calculateNextServiceDate } from "#lib/utils.ts";
 import { getHouseholdBookings } from "#lib/server/queries/booking.ts";
+import { CAPTCHA_MESSAGE, verifyHuman } from "#lib/server/captcha.ts";
 import { notifyPermission } from "#lib/server/notifications.ts";
 import { HOLDS_APPOINTMENT } from "#lib/server/bookingActions.ts";
 
@@ -339,6 +340,8 @@ export async function register(ip: string, data: Record<string, unknown>) {
   if (typeof data.website === "string" && data.website.trim() !== "")
     return { ok: true as const };
   if (tooMany(`register:${ip}`, 5, 60 * 60_000)) return fail(429, TOO_MANY);
+  if (!(await verifyHuman(data.captchaToken, ip)))
+    return fail(400, CAPTCHA_MESSAGE);
 
   const parsed = registerSchema.safeParse(data);
   if (!parsed.success) return fail(400, parsed.error.issues[0].message);

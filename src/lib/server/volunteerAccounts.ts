@@ -199,13 +199,118 @@ export async function addVolunteer(
     : { ok: true, volunteerId, invite: "failed", inviteMessage: sent.message };
 }
 
+/**
+ * Approves an applicant from the public sign-up page: they get a login (a new user, or an existing
+ * user with that email who isn't a volunteer yet), the Volunteer role, and become an active
+ * volunteer. An invitation is emailed to a new login when asked.
+ */
+export async function approveApplicant(
+  volunteerId: string,
+  actorId: string | undefined,
+  sendInvite: boolean,
+): Promise<
+  Result<{ invite: "sent" | "not-asked" | "failed"; inviteMessage?: string }>
+> {
+  let userId = "";
+  let createdUser = false;
+  try {
+    await prisma.$transaction(
+      async (tx) => {
+        const v = await tx.volunteer.findUnique({
+          where: { id: volunteerId },
+          select: {
+            status: true,
+            firstName: true,
+            lastName: true,
+            applicantEmail: true,
+          },
+        });
+        if (!v) throw new Error("NO_VOLUNTEER");
+        if (v.status !== "PENDING") throw new Error("NOT_PENDING");
+        const email = emailSchema.safeParse(v.applicantEmail ?? "");
+        if (!email.success) throw new Error("NO_EMAIL");
+
+        const existing = await tx.user.findFirst({
+          where: { email: { equals: email.data, mode: "insensitive" } },
+          select: { id: true, status: true, volunteer: { select: { id: true } } },
+        });
+        if (existing?.volunteer) throw new Error("ALREADY_VOLUNTEER");
+        if (existing?.status === "INACTIVE") throw new Error("ACCOUNT_INACTIVE");
+        if (existing) {
+          userId = existing.id;
+        } else {
+          userId = randomUUID();
+          createdUser = true;
+          await tx.user.create({
+            data: {
+              id: userId,
+              name: `${v.firstName} ${v.lastName}`.trim(),
+              email: email.data,
+              emailVerified: true,
+            },
+          });
+        }
+        await giveVolunteerRole(tx, userId);
+        await tx.volunteer.update({
+          where: { id: volunteerId },
+          data: {
+            userId,
+            status: "ACTIVE",
+            applicantEmail: null,
+            rejectionReason: null,
+          },
+        });
+        await noteVolunteerStatus(tx, volunteerId, "ACTIVE", actorId ?? "system");
+      },
+      { isolationLevel: "Serializable" },
+    );
+  } catch (err) {
+    return mapError(err);
+  }
+  if (!sendInvite || !createdUser) return { ok: true, invite: "not-asked" };
+  const sent = await sendAccountLink(userId, "invite");
+  return sent.ok
+    ? { ok: true, invite: "sent" }
+    : { ok: true, invite: "failed", inviteMessage: sent.message };
+}
+
+/** Declines an applicant: kept as an archived record with the reason, and no login is ever made. */
+export async function rejectApplicant(
+  volunteerId: string,
+  reason: string,
+  actorId: string | undefined,
+): Promise<Result> {
+  try {
+    await prisma.$transaction(async (tx) => {
+      const v = await tx.volunteer.findUnique({
+        where: { id: volunteerId },
+        select: { status: true },
+      });
+      if (!v) throw new Error("NO_VOLUNTEER");
+      if (v.status !== "PENDING") throw new Error("NOT_PENDING");
+      await tx.volunteer.update({
+        where: { id: volunteerId },
+        data: {
+          status: "ARCHIVED",
+          archivedAt: new Date(),
+          rejectionReason: reason.trim().slice(0, 500) || null,
+        },
+      });
+      await noteVolunteerStatus(tx, volunteerId, "ARCHIVED", actorId ?? "system");
+    });
+  } catch (err) {
+    return mapError(err);
+  }
+  return { ok: true };
+}
+
 /** Keeps the user's display name in step with the profile's first and last name. */
 export async function syncUserName(volunteerId: string) {
   const v = await prisma.volunteer.findUnique({
     where: { id: volunteerId },
     select: { userId: true, firstName: true, lastName: true },
   });
-  if (v)
+  if (v?.userId)
     await prisma.user.update({
       where: { id: v.userId },
       data: { name: `${v.firstName} ${v.lastName}`.trim() },
@@ -224,6 +329,7 @@ export async function changeEmail(
     select: { userId: true },
   });
   if (!v) return fail(404, "This volunteer no longer exists.");
+  if (!v.userId) return fail(409, "This person has no login yet.");
   if (!(await hasOnlyVolunteerRole(v.userId)))
     return fail(
       403,
@@ -278,7 +384,7 @@ export async function archiveVolunteer(
         },
         data: { status: "CANCELLED" },
       });
-      if (await hasOnlyVolunteerRole(v.userId, tx)) {
+      if (v.userId && (await hasOnlyVolunteerRole(v.userId, tx))) {
         await tx.user.update({
           where: { id: v.userId },
           data: { status: "INACTIVE" },
@@ -301,13 +407,15 @@ export async function unarchiveVolunteer(volunteerId: string): Promise<Result> {
         select: { userId: true },
       });
       if (!v) throw new Error("NO_VOLUNTEER");
+      // A declined application never had a login: restoring it puts it back in the pending queue
+      const status = v.userId ? "ACTIVE" : "PENDING";
       await tx.volunteer.update({
         where: { id: volunteerId },
-        data: { status: "ACTIVE", archivedAt: null },
+        data: { status, archivedAt: null, ...(v.userId ? {} : { rejectionReason: null }) },
       });
-      await noteVolunteerStatus(tx, volunteerId, "ACTIVE");
+      await noteVolunteerStatus(tx, volunteerId, status);
       // Only a volunteer-only login was switched off by archiving, so only that one is switched back on
-      if (await hasOnlyVolunteerRole(v.userId, tx))
+      if (v.userId && (await hasOnlyVolunteerRole(v.userId, tx)))
         await tx.user.update({
           where: { id: v.userId },
           data: { status: "ACTIVE" },
@@ -333,6 +441,7 @@ export async function deleteVolunteer(volunteerId: string): Promise<Result> {
       if (!v) return; // already gone
       await tx.volunteerAssignments.deleteMany({ where: { volunteerId } });
       await tx.volunteer.delete({ where: { id: volunteerId } });
+      if (!v.userId) return; // an applicant with no login: nothing else to undo
       await tx.userRole.deleteMany({
         where: { userId: v.userId, role: { name: VOLUNTEER_ROLE } },
       });
@@ -379,6 +488,15 @@ function mapError(err: unknown): Fail {
     return fail(404, "This volunteer no longer exists.");
   if (msg === "ALREADY_VOLUNTEER")
     return fail(409, "That person is already a volunteer.");
+  if (msg === "NOT_PENDING")
+    return fail(409, "This application has already been reviewed.");
+  if (msg === "NO_EMAIL")
+    return fail(400, "This application has no valid email address.");
+  if (msg === "ACCOUNT_INACTIVE")
+    return fail(
+      409,
+      "An account with this email exists but is switched off. Switch it on in Admin > Users first.",
+    );
   const code = (err as { code?: string })?.code;
   if (code === "P2002")
     return fail(409, "That email address or person is already in use.");

@@ -127,6 +127,10 @@ export const pendingAppointmentCount = () =>
 export const pendingExpenseCount = () =>
   prisma.expense.count({ where: { status: ExpenseStatus.PENDING } });
 
+/** Applicants from the public volunteer sign-up page, waiting to be reviewed. */
+export const pendingApplicationCount = () =>
+  prisma.volunteer.count({ where: { status: "PENDING" } });
+
 /** Volunteers who signed up for a shift and are waiting to be approved (archived volunteers and past events don't count). */
 export const pendingSignupCount = () =>
   prisma.volunteerAssignments.count({

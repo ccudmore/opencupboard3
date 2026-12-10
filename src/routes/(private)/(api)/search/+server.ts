@@ -72,7 +72,7 @@ export async function GET({ url, locals }) {
           URL: `${urlbase.origin}/volunteers/${volunteer.id}`,
           desc1: `${volunteer.firstName} ${volunteer.lastName}`,
           desc2: volunteer.phone1,
-          desc3: volunteer.user.email,
+          desc3: volunteer.user?.email ?? volunteer.applicantEmail,
           category: "Volunteer",
         };
       },
