@@ -26,6 +26,8 @@ import {
   archiveVolunteer,
   unarchiveVolunteer,
   deleteVolunteer,
+  approveApplicant,
+  rejectApplicant,
 } from "#lib/server/volunteerAccounts.ts";
 import { sendAccountLink } from "#lib/server/accountLinks.ts";
 import { isMailConfigured } from "#lib/server/email/mailer.ts";
@@ -39,6 +41,18 @@ import {
 
 /** Most documents one volunteer can have. */
 const MAX_DOCUMENTS = 25;
+
+/** The sign-up answers saved as JSON, read defensively. */
+const readAnswers = (json: unknown) =>
+  Array.isArray(json)
+    ? json.filter(
+        (a): a is { key: string; label: string; answer: string } =>
+          !!a &&
+          typeof a.key === "string" &&
+          typeof a.label === "string" &&
+          typeof a.answer === "string",
+      )
+    : [];
 
 const uploadSettings = () => ({
   accept: ALLOWED_EXTENSIONS.map((e) => `.${e}`).join(","),
@@ -66,14 +80,13 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
     },
   });
   if (!volunteer) throw error(404, "Volunteer not found");
-  // an applicant has no login or profile to edit yet: they are reviewed in the pending queue
-  if (volunteer.status === "PENDING") throw redirect(303, "/volunteers/pending");
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const {
     availability,
     trainingCourses,
     attachments: _links,
+    applicationAnswers,
     documents,
     userId,
     skills,
@@ -114,9 +127,28 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
     cancellations: a.cancellations,
   }));
 
+  // An applicant who is not approved yet: what they answered, and whether their email already has a login
+  const pending = volunteer.status === "PENDING";
+  const answers = readAnswers(applicationAnswers);
+  const existing =
+    pending && volunteer.applicantEmail
+      ? await prisma.user.findFirst({
+          where: { email: { equals: volunteer.applicantEmail, mode: "insensitive" } },
+          select: { status: true, volunteer: { select: { id: true } } },
+        })
+      : null;
+
   return {
     form,
     status: volunteer.status,
+    answers,
+    existingAccount: !existing
+      ? null
+      : existing.volunteer
+        ? ("volunteer" as const)
+        : existing.status === "INACTIVE"
+          ? ("inactive" as const)
+          : ("user" as const),
     account: userId ? await accountInfo(userId) : null,
     assignments,
     events: await eventsToChooseFrom(),
@@ -169,7 +201,15 @@ export const actions: Actions = {
     const form = await superValidate(request, zod4(volunteerSchema));
     if (!form.valid) return fail(400, { form });
 
-    const { availability, trainingCourses, skills, ...fields } = form.data;
+    const { availability, trainingCourses, skills, applicantEmail, applicationNote, ...fields } =
+      form.data;
+    // the sign-up email and answer belong to an application: they only change while it is pending
+    const current = await prisma.volunteer.findUnique({
+      where: { id: params.volunteerId },
+      select: { status: true },
+    });
+    const pendingFields =
+      current?.status === "PENDING" ? { applicantEmail, applicationNote } : {};
     // skills are roles, stored by id
     const skillRoles = await prisma.eventRole.findMany({
       where: { name: { in: skills } },
@@ -181,6 +221,7 @@ export const actions: Actions = {
       });
     const data = {
       ...fields,
+      ...pendingFields,
       skills: {
         deleteMany: {},
         create: skillRoles.map((r) => ({ roleId: r.id })),
@@ -215,6 +256,31 @@ export const actions: Actions = {
     const r = await deleteVolunteer(params.volunteerId);
     if (!r.ok) return fail(r.status, { message: r.message });
     throw redirect(303, "/volunteers");
+  },
+
+  /** Approves an application: creates the login and makes them an active volunteer. */
+  approve: async ({ request, params, locals, url }) => {
+    requirePermission(locals?.user?.permissions, url, ["manage-volunteers"]);
+    const data = await request.formData();
+    const r = await approveApplicant(
+      params.volunteerId,
+      locals.user?.id,
+      String(data.get("sendInvite") ?? "") === "true",
+    );
+    return r.ok
+      ? { invite: r.invite, inviteMessage: r.inviteMessage ?? "" }
+      : fail(r.status, { message: r.message });
+  },
+
+  /** Declines an application (it is archived). */
+  reject: async ({ request, params, locals, url }) => {
+    requirePermission(locals?.user?.permissions, url, ["manage-volunteers"]);
+    const r = await rejectApplicant(
+      params.volunteerId,
+      String((await request.formData()).get("reason") ?? ""),
+      locals.user?.id,
+    );
+    return r.ok ? { success: true } : fail(r.status, { message: r.message });
   },
 
   /** Hides the volunteer from lists and pickers; see archiveVolunteer. */

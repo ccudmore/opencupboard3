@@ -446,7 +446,9 @@ model Volunteer {
   user            User?                   @relation(fields: [userId], references: [id], onDelete: Restrict)
   userId          String?                 @unique
   applicantEmail  String? // given on the sign-up page; becomes the user's email on approval
-  applicationNote String? // "anything else we should know" from the sign-up page
+  applicationNote String? // "tell us a bit about yourself" from the sign-up page
+  applicationAnswers Json? // the other sign-up questions: [{ key, label, answer }]
+  languages       String[]                @default([]) // languages spoken
   rejectionReason String? // why a pending application was declined
   status          VolunteerStatus         @default(ACTIVE)
   archivedAt      DateTime?
@@ -456,6 +458,17 @@ model Volunteer {
   statusHistory   VolunteerStatusChange[]
 
   @@map("volunteer")
+}
+
+// The wording of public pages that an administrator can edit (Admin > Volunteer sign-up). One row per page;
+// `content` holds only what differs from the built-in text.
+model SignupContent {
+  key       String   @id
+  content   Json
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+
+  @@map("signup_content")
 }
 
 // One row each time a volunteer is created, archived or restored (for the volunteers report).

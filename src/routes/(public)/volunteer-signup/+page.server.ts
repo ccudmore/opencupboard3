@@ -19,17 +19,17 @@ const clientIp = (e: { getClientAddress: () => string }) => {
 
 export const actions: Actions = {
   apply: async (event) => {
+    // the page sends its answers as one JSON text, plus the hidden "website" trap and the captcha token
     const form = await event.request.formData();
-    const data: Record<string, unknown> = Object.fromEntries(
-      [...form.entries()].filter(([, v]) => typeof v === "string"),
-    );
-    const strings = (key: string) =>
-      form.getAll(key).filter((v): v is string => typeof v === "string");
-    data.skills = strings("skills");
-    data.availability = {
-      slots: strings("slots"),
-      notes: String(form.get("availabilityNotes") ?? ""),
-    };
+    let data: Record<string, unknown> = {};
+    try {
+      const parsed = JSON.parse(String(form.get("payload") ?? "{}"));
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) data = parsed;
+    } catch {
+      return fail(400, { message: "Something went wrong. Please try again." });
+    }
+    data.website = String(form.get("website") ?? "");
+    data.captchaToken = String(form.get("captchaToken") ?? "");
     const r = await submitApplication(clientIp(event), data);
     return r.ok ? r : fail(r.status, { message: r.message });
   },

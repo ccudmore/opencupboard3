@@ -4,7 +4,7 @@
 	import FieldError from '#lib/components/FieldError.svelte';
 
 	// form and errors are the volunteer page's Superforms stores
-	let { form, errors, loginEmail }: { form: any; errors: any; loginEmail: string } = $props();
+	let { form, errors, loginEmail, pending = false }: { form: any; errors: any; loginEmail: string; pending?: boolean } = $props();
 </script>
 
 <section class="tab-section">
@@ -21,9 +21,15 @@
 			<FieldError messages={$errors.lastName} />
 		</div>
 		<div class="min-w-0">
-			<Label for="login-email-shown">Email (login)</Label>
-			<Input id="login-email-shown" type="email" value={loginEmail} readonly disabled />
-			<Helper class="field-help">Change it on the Login tab.</Helper>
+			{#if pending}
+				<Label for="applicant-email">Email (becomes their login)</Label>
+				<Input id="applicant-email" type="email" autocomplete="off" bind:value={$form.applicantEmail} />
+				<FieldError messages={$errors.applicantEmail} />
+			{:else}
+				<Label for="login-email-shown">Email (login)</Label>
+				<Input id="login-email-shown" type="email" value={loginEmail} readonly disabled />
+				<Helper class="field-help">Change it on the Login tab.</Helper>
+			{/if}
 		</div>
 		<div class="min-w-0">
 			<Label for="email2">Second email (optional)</Label>

@@ -45,6 +45,12 @@ export const load: PageServerLoad = async ({ locals, url }) => {
         skills: r.skills.map((s) => s.role.name).sort(),
         availability: readAvailability(r.availability),
         note: r.applicationNote ?? "",
+        languages: r.languages,
+        answers: Array.isArray(r.applicationAnswers)
+          ? (r.applicationAnswers as { key?: unknown; label?: unknown; answer?: unknown }[])
+              .filter((a) => typeof a?.label === "string" && typeof a?.answer === "string")
+              .map((a) => ({ label: String(a.label), answer: String(a.answer) }))
+          : [],
         appliedAt: r.createdAt,
         // what an existing login with that email means for approving
         account: !user

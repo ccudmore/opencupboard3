@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Tabs, TabItem, Badge } from 'flowbite-svelte';
-	import { AddressBookSolid, AwardSolid, CalendarMonthSolid, ClockSolid, FileSolid, LockSolid, BookOpenSolid } from 'flowbite-svelte-icons';
+	import { AddressBookSolid, AwardSolid, CalendarMonthSolid, ClockSolid, FileSolid, LockSolid, BookOpenSolid, ClipboardListSolid } from 'flowbite-svelte-icons';
 	import ContactTab from './ContactTab.svelte';
 	import SkillsTab from './SkillsTab.svelte';
 	import AvailabilityTab from './AvailabilityTab.svelte';
@@ -8,6 +8,7 @@
 	import LoginTab from './LoginTab.svelte';
 	import Assignments from './Assignments.svelte';
 	import Documents from './Documents.svelte';
+	import ApplicationTab from './ApplicationTab.svelte';
 
 	// The profile tabs (Contact/Address, Skills, Availability, Courses) edit the page's one Superforms form, saved
 	// with the Save button above. Login, Events and Documents save with their own requests.
@@ -16,9 +17,16 @@
 
 <div class="tabs-scroll p-1">
 	<Tabs tabStyle="underline" divider={false} class="tabs-panel">
-		<TabItem open>
+		{#if data.status === 'PENDING'}
+			<TabItem open>
+				{#snippet titleSlot()}<div class="flex items-center gap-2"><ClipboardListSolid size="md" />Application</div>{/snippet}
+				<ApplicationTab {form} {errors} answers={data.answers} existingAccount={data.existingAccount} />
+			</TabItem>
+		{/if}
+
+		<TabItem open={data.status !== 'PENDING'}>
 			{#snippet titleSlot()}<div class="flex items-center gap-2"><AddressBookSolid size="md" />Contact</div>{/snippet}
-			<ContactTab {form} {errors} loginEmail={data.account?.email ?? ''} />
+			<ContactTab {form} {errors} loginEmail={data.account?.email ?? ''} pending={data.status === 'PENDING'} />
 		</TabItem>
 
 		<TabItem>
@@ -36,6 +44,7 @@
 			<CoursesTab {form} {errors} />
 		</TabItem>
 
+		{#if data.status !== 'PENDING'}
 		<TabItem>
 			{#snippet titleSlot()}<div class="flex items-center gap-2"><LockSolid size="md" />Login</div>{/snippet}
 			<LoginTab account={data.account} status={data.status} assignmentCount={data.assignmentCount} documentCount={data.documents.length} />
@@ -47,6 +56,7 @@
 			{/snippet}
 			<Assignments {volunteerId} assignments={data.assignments} events={data.events} eventRoles={data.eventRoles} emailEnabled={data.emailEnabled} />
 		</TabItem>
+		{/if}
 
 		<TabItem>
 			{#snippet titleSlot()}
