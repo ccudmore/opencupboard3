@@ -48,6 +48,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # Log in first so Docker Hub counts pulls (BuildKit, base images) against our account instead of the
+      # shared runner IP, which is often rate limited (429). Not available to pull requests from forks.
+      - name: Log in to Docker Hub
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
@@ -81,13 +90,6 @@ jobs:
           exit-code: "1"
 
       # Everything below runs only on a merge/push to main.
-      - name: Log in to Docker Hub
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: docker/login-action@v4
-        with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_TOKEN }}
-
       - name: Push image
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/build-push-action@v7
