@@ -1,3 +1,4 @@
+import { audit } from "#lib/server/audit.ts";
 import { DEFAULT_COUNTRY, DEFAULT_STATE } from "$app/env/public";
 import { randomInt } from "node:crypto";
 import { z } from "zod";
@@ -402,7 +403,7 @@ export async function register(ip: string, data: Record<string, unknown>) {
 
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
-      await prisma.household.create({
+      const created = await prisma.household.create({
         data: {
           status: HouseholdStatus.PENDING,
           statusHistory: {
@@ -432,6 +433,16 @@ export async function register(ip: string, data: Record<string, unknown>) {
             },
           },
         },
+      });
+      await audit({
+        action: "household.self-register",
+        summary: `A household signed up on the public booking page${duplicateOf ? " (possible duplicate)" : ""}`,
+        entityType: "household",
+        entityId: created.id,
+        entityLabel: created.uniqueId,
+        actor: { name: "Public sign-up" },
+        ip,
+        details: { possibleDuplicateOfId: duplicateOf, duplicateMatch },
       });
       await notifyPermission(MANAGERS, {
         subject: duplicateOf

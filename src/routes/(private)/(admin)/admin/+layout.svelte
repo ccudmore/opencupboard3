@@ -2,9 +2,9 @@
 	import PageBreadcrumb from '#lib/components/PageBreadcrumb.svelte';
 	import { page } from '$app/state';
 	
-	import { UsersGroupSolid, AwardOutline, MapPinOutline, CalendarMonthOutline, UserHeadsetOutline, EditOutline } from 'flowbite-svelte-icons';
+	import { UsersGroupSolid, AwardOutline, MapPinOutline, CalendarMonthOutline, UserHeadsetOutline, EditOutline, FileSearchOutline, ShieldOutline, } from 'flowbite-svelte-icons';
 
-	let { children } = $props();
+	let { children, data } = $props();
 
 	// One tab per admin component. Add new ones here and under src/routes/(private)/(admin)/admin/.
 	const tabs = [
@@ -13,8 +13,12 @@
 		{ href: '/admin/sites', label: 'Sites', icon: MapPinOutline },
 		{ href: '/admin/event-categories', label: 'Event categories', icon: CalendarMonthOutline },
 		{ href: '/admin/volunteer-roles', label: 'Volunteer roles', icon: UserHeadsetOutline },
-		{ href: '/admin/volunteer-signup', label: 'Volunteer sign-up', icon: EditOutline }
+		{ href: '/admin/volunteer-signup', label: 'Volunteer sign-up', icon: EditOutline, FileSearchOutline },
+		{ href: '/admin/audit', label: 'Audit', icon: ShieldOutline, permission: 'view-audit' },
 	];
+
+	// every tab needs the admin permission, except where one is named
+	const visibleTabs = $derived(tabs.filter((t) => data.permissions.includes((t as { permission?: string }).permission ?? 'admin')));
 
 	const isActive = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
 </script>
@@ -29,7 +33,7 @@
 	<div class="rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
 		<!-- Tabs: scroll sideways on narrow screens instead of wrapping -->
 		<nav aria-label="Admin sections" class="flex flex-nowrap overflow-x-auto border-b border-gray-200 px-1 dark:border-gray-700">
-			{#each tabs as tab (tab.href)}
+			{#each visibleTabs as tab (tab.href)}
 				{@const Icon = tab.icon}
 				<a
 					href={tab.href}

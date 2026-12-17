@@ -67,6 +67,11 @@ export const permissions: PermissionSeed[] = [
     description: "Manage external contacts: suppliers, funders, partner agencies and so on",
   },
   { id: "access-volunteer", name: "Volunteer", description: "Volunteer" },
+  {
+    id: "view-audit",
+    name: "View audit log",
+    description: "Search and view the audit log of key and sensitive operations (Admin > Audit log)",
+  },
 ];
 
 const ADMINISTRATOR = "Administrator";

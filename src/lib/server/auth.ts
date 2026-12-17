@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
+import { createAuthMiddleware, isAPIError } from "better-auth/api";
 
 import {
   BETTER_AUTH_URL,
@@ -14,6 +15,7 @@ import {
 
 import prisma from "#lib/prisma.ts";
 import { error, redirect } from "@sveltejs/kit";
+import { audit } from "#lib/server/audit.ts";
 import { sendResetPasswordEmail, RESET_HOURS } from "#lib/server/accountEmail.ts";
 
 export const auth = betterAuth({
@@ -100,6 +102,50 @@ export const auth = betterAuth({
     },
   },
 
+  // Failed sign-ins and password changes. (Successful sign-ins are recorded by databaseHooks below.)
+  hooks: {
+    after: createAuthMiddleware(async (ctx) => {
+      const failed = isAPIError(ctx.context.returned);
+      const body = (ctx.body ?? {}) as { email?: unknown };
+      const email = typeof body.email === "string" ? body.email.slice(0, 254) : undefined;
+      switch (ctx.path) {
+        case "/sign-in/email":
+          if (failed)
+            await audit({
+              action: "auth.login-failed",
+              outcome: "failure",
+              summary: `Failed sign-in attempt for ${email ?? "an unknown email"}`,
+              actor: { email },
+            });
+          break;
+        case "/request-password-reset":
+          await audit({
+            action: "auth.password-reset-requested",
+            summary: `A password reset email was requested for ${email ?? "an unknown email"}`,
+            actor: { email },
+          });
+          break;
+        case "/reset-password":
+          await audit({
+            action: "auth.password-reset",
+            outcome: failed ? "failure" : "success",
+            summary: failed
+              ? "A password reset with an emailed link failed"
+              : "A password was set using an emailed link",
+            actor: null,
+          });
+          break;
+        case "/change-password":
+          await audit({
+            action: "auth.password-change",
+            outcome: failed ? "failure" : "success",
+            summary: failed ? "A password change failed" : "Changed their own password",
+          });
+          break;
+      }
+    }),
+  },
+
   databaseHooks: {
     session: {
       create: {
@@ -110,6 +156,23 @@ export const auth = betterAuth({
             select: { status: true },
           });
           if (user?.status === "INACTIVE") return false;
+        },
+        // every way of signing in ends here, so this is where a sign-in is recorded
+        after: async (session) => {
+          const user = await prisma.user.findUnique({
+            where: { id: session.userId },
+            select: { name: true, email: true },
+          });
+          await audit({
+            action: "auth.login",
+            summary: `${user?.name ?? "A user"} signed in`,
+            entityType: "user",
+            entityId: session.userId,
+            entityLabel: user?.name,
+            actor: { id: session.userId, name: user?.name, email: user?.email },
+            ip: session.ipAddress,
+            userAgent: session.userAgent,
+          });
         },
       },
     },

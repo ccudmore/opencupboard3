@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { audit } from "#lib/server/audit.ts";
 import prisma from "#lib/prisma.ts";
 
 import {
@@ -312,9 +313,16 @@ export async function setServiceDateStatus(
     where: { id: eventId, category: { name: SERVICE_TYPE } },
     data: { status },
   });
-  return count === 0
-    ? fail(404, "That service date no longer exists.")
-    : { ok: true };
+  if (count === 0) return fail(404, "That service date no longer exists.");
+  const ev = await prisma.event.findUnique({ where: { id: eventId }, select: { startTime: true } });
+  await audit({
+    action: status === "CANCELLED" ? "event.service-cancel" : "event.service-restore",
+    summary: `${status === "CANCELLED" ? "Cancelled" : "Restored"} the service date${ev ? ` on ${ev.startTime.toISOString().slice(0, 10)}` : ""}`,
+    entityType: "event",
+    entityId: eventId,
+    entityLabel: ev ? ev.startTime.toISOString().slice(0, 10) : null,
+  });
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------- appointments
@@ -416,6 +424,7 @@ export async function deleteAppointment(
       "This appointment has bookings (even cancelled ones), so it can't be removed. Cancel the booking instead.",
     );
   await prisma.appointment.delete({ where: { id: appointmentId } });
+  await audit({ action: "event.appointment-delete", summary: "Deleted an appointment slot", entityType: "appointment", entityId: appointmentId });
   return { ok: true };
 }
 

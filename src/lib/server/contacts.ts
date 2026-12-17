@@ -1,4 +1,5 @@
 import { fail } from "@sveltejs/kit";
+import { audit } from "#lib/server/audit.ts";
 import { z } from "zod";
 import prisma from "#lib/prisma.ts";
 
@@ -153,7 +154,8 @@ export async function deleteContact(formData: FormData) {
   const contactId = text(formData, "contactId");
   if (!contactId) return fail(400, { message: "Invalid request." });
   try {
-    await prisma.contact.delete({ where: { id: contactId } });
+    const gone = await prisma.contact.delete({ where: { id: contactId } });
+    await audit({ action: "contact.delete", summary: `Deleted the contact ${gone.name}`, entityType: "contact", entityId: contactId, entityLabel: gone.name });
     return { deleted: true };
   } catch (err) {
     if ((err as { code?: string })?.code === "P2025")

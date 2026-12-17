@@ -10,6 +10,7 @@ import {
   SchoolOutline,
   UsersOutline,
   DollarOutline,
+  ChartMixedDollarOutline,
 } from "flowbite-svelte-icons";
 import { hasPermission } from "#lib/utils.ts";
 
@@ -90,7 +91,7 @@ const availableApps = {
     name: "Expenses",
     label: "Expenses",
     href: "/expenses",
-    icon: DollarOutline,
+    icon: ChartMixedDollarOutline,
     subContent: "",
   },
   inventory: {
@@ -128,7 +129,7 @@ export function getPermittedApps(permissions: string[] | null | undefined) {
   if (hasPermission(permissions, ["manage-contacts"])) {
     apps.push(availableApps.contacts);
   }
-  if (hasPermission(permissions, ["manage-configuration"])) {
+  if (hasPermission(permissions, ["manage-configuration", "view-audit"])) {
     apps.push(availableApps.admin);
   }
   if (hasPermission(permissions, ["manage-volunteers"])) {

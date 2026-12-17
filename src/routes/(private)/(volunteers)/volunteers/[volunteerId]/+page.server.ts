@@ -1,3 +1,4 @@
+import { audit } from "#lib/server/audit.ts";
 import { eventPlace } from "#lib/eventLocation.ts";
 import type { Actions, PageServerLoad } from "./$types";
 import { error, fail, redirect } from "@sveltejs/kit";
@@ -53,6 +54,14 @@ const readAnswers = (json: unknown) =>
           typeof a.answer === "string",
       )
     : [];
+
+const volunteerName = async (id: string) => {
+  const v = await prisma.volunteer.findUnique({
+    where: { id },
+    select: { firstName: true, lastName: true },
+  });
+  return v ? `${v.firstName} ${v.lastName}`.trim() : null;
+};
 
 const uploadSettings = () => ({
   accept: ALLOWED_EXTENSIONS.map((e) => `.${e}`).join(","),
@@ -375,6 +384,14 @@ export const actions: Actions = {
         message: "Could not store the file. Please try again.",
       });
     }
+    await audit({
+      action: "volunteer.document-upload",
+      summary: `Uploaded the document ${name} for a volunteer`,
+      entityType: "volunteer",
+      entityId: volunteer.id,
+      entityLabel: await volunteerName(volunteer.id),
+      details: { file: name, bytes: bytes.byteLength, type: type.contentType },
+    });
     return { uploaded: true };
   },
 
@@ -402,6 +419,14 @@ export const actions: Actions = {
         });
       }
     }
+    await audit({
+      action: "volunteer.document-delete",
+      summary: "Deleted a volunteer's document",
+      entityType: "volunteer",
+      entityId: params.volunteerId,
+      entityLabel: await volunteerName(params.volunteerId),
+      details: { documentId },
+    });
     return { deleted: true };
   },
 

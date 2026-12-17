@@ -1,3 +1,4 @@
+import { audit } from "#lib/server/audit.ts";
 import { randomBytes } from "node:crypto";
 import prisma from "#lib/prisma.ts";
 import { auth } from "#lib/server/auth.ts";
@@ -64,5 +65,13 @@ export async function sendAccountLink(
         "The email could not be sent. Check the email settings and try again.",
     };
   }
+  await audit({
+    action: kind === "invite" ? "user.invite-sent" : "user.reset-sent",
+    summary: `${kind === "invite" ? "Sent a sign-in invitation" : "Sent a password reset link"} to ${user.name}`,
+    entityType: "user",
+    entityId: user.id,
+    entityLabel: user.name,
+    details: { email: user.email },
+  });
   return { ok: true };
 }

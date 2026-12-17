@@ -1,4 +1,5 @@
 import { fail } from "@sveltejs/kit";
+import { audit } from "#lib/server/audit.ts";
 import prisma from "#lib/prisma.ts";
 
 // Admin > Event categories: add, change, reorder and retire the kinds of calendar event, manage the
@@ -230,6 +231,7 @@ export async function deleteCategory(formData: FormData) {
     });
   try {
     await prisma.eventCategory.delete({ where: { id: categoryId } });
+    await audit({ action: "config.category-delete", summary: `Deleted the event category ${category.name}`, entityType: "event-category", entityId: categoryId, entityLabel: category.name });
     return { deleted: true };
   } catch (err) {
     return handleError(err);
@@ -281,6 +283,7 @@ export async function deleteRole(formData: FormData) {
     });
   try {
     await prisma.eventRole.delete({ where: { id: roleId } });
+    await audit({ action: "config.volunteer-role-delete", summary: `Deleted the volunteer role ${role.name}`, entityType: "volunteer-role", entityId: roleId, entityLabel: role.name });
     return { deleted: true };
   } catch (err) {
     return handleError(err);

@@ -5,6 +5,7 @@ import { hashPassword } from "better-auth/crypto";
 import prisma from "#lib/prisma.ts";
 import type { Prisma } from "#prisma/client";
 import { RoleStatus, UserStatus } from "#prisma/enums";
+import { audit } from "#lib/server/audit.ts";
 
 // The user and role actions for the Admin pages. The caller has already checked the
 // `admin` permission. Each action returns a plain object on success or fail(...) with a message.
@@ -132,6 +133,17 @@ export async function createUser(formData: FormData) {
         });
       return created;
     });
+    const roleNames = roleIds.length
+      ? (await prisma.role.findMany({ where: { id: { in: roleIds } }, select: { name: true } })).map((r) => r.name)
+      : [];
+    await audit({
+      action: "user.create",
+      summary: `Created the user ${name} (${email})`,
+      entityType: "user",
+      entityId: user.id,
+      entityLabel: name,
+      details: { email, roles: roleNames, hasPassword: !!password },
+    });
     return { userId: user.id };
   } catch (err) {
     if ((err as { code?: string })?.code === "P2002")
@@ -159,12 +171,26 @@ export async function setUserStatus(
     return fail(400, { message: "You can't deactivate your own account." });
 
   try {
+    let target: { name: string; email: string; status: string } | null = null;
     await prisma.$transaction(async (tx) => {
+      target = await tx.user.findUnique({
+        where: { id: userId },
+        select: { name: true, email: true, status: true },
+      });
       await tx.user.update({ where: { id: userId }, data: { status } });
       // An inactive user is signed out everywhere straight away
       if (status === UserStatus.INACTIVE)
         await tx.session.deleteMany({ where: { userId } });
       await assertAnAdminRemains(tx);
+    });
+    const t = target as { name: string; email: string; status: string } | null;
+    await audit({
+      action: "user.status",
+      summary: `${status === UserStatus.INACTIVE ? "Switched off" : "Switched on"} the account of ${t?.name ?? userId}`,
+      entityType: "user",
+      entityId: userId,
+      entityLabel: t?.name,
+      details: { email: t?.email, from: t?.status, to: status },
     });
     return { ok: true };
   } catch (err) {
@@ -181,14 +207,15 @@ export async function setUserRoles(formData: FormData) {
   const roleIds = idList(formData, "roleIds");
 
   try {
+    let who: { name: string; email: string } | null = null;
+    let before: string[] = [];
+    let after: string[] = [];
     await prisma.$transaction(async (tx) => {
-      if (
-        !(await tx.user.findUnique({
-          where: { id: userId },
-          select: { id: true },
-        }))
-      )
-        throw new AdminError("That user no longer exists.");
+      who = await tx.user.findUnique({
+        where: { id: userId },
+        select: { name: true, email: true },
+      });
+      if (!who) throw new AdminError("That user no longer exists.");
       if (
         roleIds.length > 0 &&
         (await tx.role.count({ where: { id: { in: roleIds } } })) !==
@@ -196,6 +223,11 @@ export async function setUserRoles(formData: FormData) {
       ) {
         throw new AdminError("One of the chosen roles no longer exists.");
       }
+      const names = async () =>
+        (await tx.userRole.findMany({ where: { userId }, select: { role: { select: { name: true } } } }))
+          .map((r) => r.role.name)
+          .sort();
+      before = await names();
       await tx.userRole.deleteMany({
         where: { userId, roleId: { notIn: roleIds } },
       });
@@ -204,7 +236,24 @@ export async function setUserRoles(formData: FormData) {
         skipDuplicates: true,
       });
       await assertAnAdminRemains(tx);
+      after = await names();
     });
+    const w = who as { name: string; email: string } | null;
+    if (before.join("|") !== after.join("|"))
+      await audit({
+        action: "user.roles",
+        summary: `Changed the roles of ${w?.name ?? userId}`,
+        entityType: "user",
+        entityId: userId,
+        entityLabel: w?.name,
+        details: {
+          email: w?.email,
+          before,
+          after,
+          added: after.filter((r) => !before.includes(r)),
+          removed: before.filter((r) => !after.includes(r)),
+        },
+      });
     return { ok: true };
   } catch (err) {
     return handleError(err);
@@ -267,6 +316,15 @@ export async function setUserPassword(
         },
       });
     });
+    const owner = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } });
+    await audit({
+      action: "user.password-set",
+      summary: `Set a new password for ${owner?.name ?? userId}`,
+      entityType: "user",
+      entityId: userId,
+      entityLabel: owner?.name,
+      details: { email: owner?.email, sessionsEnded: true },
+    });
     return { ok: true };
   } catch (err) {
     return handleError(err);
@@ -324,6 +382,14 @@ export async function createRole(
         },
       });
     });
+    await audit({
+      action: "role.create",
+      summary: `Created the role ${role.name}`,
+      entityType: "role",
+      entityId: role.id,
+      entityLabel: role.name,
+      details: { permissions: permissionIds, description: parsed.data.description || null },
+    });
     return { roleId: role.id };
   } catch (err) {
     if ((err as { code?: string })?.code === "P2002")
@@ -353,14 +419,18 @@ export async function updateRole(
   const permissionIds = idList(formData, "permissionIds");
 
   try {
+    let roleName = roleId;
+    let oldStatus = "";
+    let oldPermissions: string[] = [];
     await prisma.$transaction(async (tx) => {
-      if (
-        !(await tx.role.findUnique({
-          where: { id: roleId },
-          select: { id: true },
-        }))
-      )
-        throw new AdminError("That role no longer exists.");
+      const existing = await tx.role.findUnique({
+        where: { id: roleId },
+        select: { name: true, status: true, permissions: { select: { permissionId: true } } },
+      });
+      if (!existing) throw new AdminError("That role no longer exists.");
+      roleName = existing.name;
+      oldStatus = existing.status;
+      oldPermissions = existing.permissions.map((p) => p.permissionId).sort();
       await checkPermissionIds(tx, permissionIds);
 
       await tx.role.update({
@@ -379,6 +449,19 @@ export async function updateRole(
         skipDuplicates: true,
       });
       await assertAnAdminRemains(tx);
+    });
+    const now = [...new Set(permissionIds)].sort();
+    await audit({
+      action: "role.update",
+      summary: `Changed the role ${roleName}`,
+      entityType: "role",
+      entityId: roleId,
+      entityLabel: roleName,
+      details: {
+        status: oldStatus === status ? status : { from: oldStatus, to: status },
+        permissionsAdded: now.filter((x) => !oldPermissions.includes(x)),
+        permissionsRemoved: oldPermissions.filter((x) => !now.includes(x)),
+      },
     });
     return { ok: true };
   } catch (err) {

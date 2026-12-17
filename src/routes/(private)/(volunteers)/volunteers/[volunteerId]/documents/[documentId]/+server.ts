@@ -1,3 +1,4 @@
+import { audit } from "#lib/server/audit.ts";
 import { error } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import prisma from "#lib/prisma.ts";
@@ -13,6 +14,19 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
     where: { id: params.documentId, volunteerId: params.volunteerId },
   });
   if (!doc) throw error(404, "Document not found");
+
+  const v = await prisma.volunteer.findUnique({
+    where: { id: params.volunteerId },
+    select: { firstName: true, lastName: true },
+  });
+  await audit({
+    action: "volunteer.document-view",
+    summary: `Opened the document ${doc.name} of a volunteer`,
+    entityType: "volunteer",
+    entityId: params.volunteerId,
+    entityLabel: v ? `${v.firstName} ${v.lastName}`.trim() : null,
+    details: { file: doc.name, download: url.searchParams.get("download") === "1" },
+  });
 
   const showInBrowser =
     isInline(doc.contentType) && url.searchParams.get("download") !== "1";

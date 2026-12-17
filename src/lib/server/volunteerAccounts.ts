@@ -1,4 +1,5 @@
 import { noteVolunteerStatus } from "#lib/server/statusHistory.ts";
+import { audit } from "#lib/server/audit.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import prisma from "#lib/prisma.ts";
@@ -16,6 +17,15 @@ import { isMailConfigured } from "#lib/server/email/mailer.ts";
  * done by whoever manages users (Admin > Users).
  */
 export const VOLUNTEER_ROLE = "Volunteer";
+
+/** A volunteer's name, for the audit log. */
+async function nameOf(volunteerId: string) {
+  const v = await prisma.volunteer.findUnique({
+    where: { id: volunteerId },
+    select: { firstName: true, lastName: true },
+  });
+  return v ? `${v.firstName} ${v.lastName}`.trim() : volunteerId;
+}
 
 export type Fail = { ok: false; status: number; message: string };
 export type Result<T = object> = ({ ok: true } & T) | Fail;
@@ -190,6 +200,14 @@ export async function addVolunteer(
     return mapError(err);
   }
 
+  await audit({
+    action: "volunteer.create",
+    summary: `Added the volunteer ${displayName}`,
+    entityType: "volunteer",
+    entityId: volunteerId,
+    entityLabel: displayName,
+    details: { email: email.data, newLogin: createdUser },
+  });
   // An existing account may already have a password; the invitation is only for new accounts
   if (!input.sendInvite || !createdUser)
     return { ok: true, volunteerId, invite: "not-asked" };
@@ -267,6 +285,14 @@ export async function approveApplicant(
   } catch (err) {
     return mapError(err);
   }
+  await audit({
+    action: "volunteer.approve",
+    summary: `Approved the volunteer application from ${await nameOf(volunteerId)}`,
+    entityType: "volunteer",
+    entityId: volunteerId,
+    entityLabel: await nameOf(volunteerId),
+    details: { newLogin: createdUser, loginUserId: userId, inviteRequested: sendInvite },
+  });
   if (!sendInvite || !createdUser) return { ok: true, invite: "not-asked" };
   const sent = await sendAccountLink(userId, "invite");
   return sent.ok
@@ -301,6 +327,15 @@ export async function rejectApplicant(
   } catch (err) {
     return mapError(err);
   }
+  const who = await nameOf(volunteerId);
+  await audit({
+    action: "volunteer.decline",
+    summary: `Declined the volunteer application from ${who}`,
+    entityType: "volunteer",
+    entityId: volunteerId,
+    entityLabel: who,
+    details: { reason: reason.trim().slice(0, 500) || null },
+  });
   return { ok: true };
 }
 
@@ -345,9 +380,19 @@ export async function changeEmail(
   if (taken)
     return fail(409, "Another account already uses that email address.");
   try {
+    const old = await prisma.user.findUnique({ where: { id: v.userId }, select: { email: true } });
     await prisma.user.update({
       where: { id: v.userId },
       data: { email: email.data },
+    });
+    const who = await nameOf(volunteerId);
+    await audit({
+      action: "volunteer.email-change",
+      summary: `Changed the login email of ${who}`,
+      entityType: "volunteer",
+      entityId: volunteerId,
+      entityLabel: who,
+      details: { from: old?.email, to: email.data },
     });
   } catch (err) {
     return mapError(err);
@@ -396,6 +441,15 @@ export async function archiveVolunteer(
   } catch (err) {
     return mapError(err);
   }
+  const who = await nameOf(volunteerId);
+  await audit({
+    action: "volunteer.archive",
+    summary: `Archived the volunteer ${who}`,
+    entityType: "volunteer",
+    entityId: volunteerId,
+    entityLabel: who,
+    details: { loginDisabled },
+  });
   return { ok: true, loginDisabled };
 }
 
@@ -424,6 +478,14 @@ export async function unarchiveVolunteer(volunteerId: string): Promise<Result> {
   } catch (err) {
     return mapError(err);
   }
+  const who = await nameOf(volunteerId);
+  await audit({
+    action: "volunteer.restore",
+    summary: `Restored the volunteer ${who}`,
+    entityType: "volunteer",
+    entityId: volunteerId,
+    entityLabel: who,
+  });
   return { ok: true };
 }
 
@@ -432,6 +494,7 @@ export async function unarchiveVolunteer(volunteerId: string): Promise<Result> {
  * off; the login is switched off if nothing else is left on it. The user itself is kept.
  */
 export async function deleteVolunteer(volunteerId: string): Promise<Result> {
+  const who = await nameOf(volunteerId);
   try {
     await prisma.$transaction(async (tx) => {
       const v = await tx.volunteer.findUnique({
@@ -456,6 +519,13 @@ export async function deleteVolunteer(volunteerId: string): Promise<Result> {
   } catch (err) {
     return mapError(err);
   }
+  await audit({
+    action: "volunteer.delete",
+    summary: `Deleted the volunteer ${who}`,
+    entityType: "volunteer",
+    entityId: volunteerId,
+    entityLabel: who,
+  });
   return { ok: true };
 }
 

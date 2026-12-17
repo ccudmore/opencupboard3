@@ -1,4 +1,5 @@
 import { fail } from "@sveltejs/kit";
+import { audit } from "#lib/server/audit.ts";
 import { z } from "zod";
 import prisma from "#lib/prisma.ts";
 import {
@@ -245,6 +246,7 @@ export async function updateBooking(
   if (planned === "invalid") return fail(400, { message: "Invalid date." });
   const plannedSiteId = parsed.data.plannedSiteId || null;
 
+  let previousStatus = "";
   try {
     if (plannedSiteId && !(await siteExists(plannedSiteId))) {
       return fail(400, { message: "That location does not exist." });
@@ -302,6 +304,7 @@ export async function updateBooking(
             })
           : null;
 
+        previousStatus = booking.status;
         const isUnscheduled = !booking.appointmentId;
         const updated = await tx.appointmentBookings.update({
           where: { id: booking.id },
@@ -357,6 +360,17 @@ export async function updateBooking(
       { isolationLevel: "Serializable" },
     );
 
+    if (previousStatus && previousStatus !== status) {
+      const h = await prisma.household.findUnique({ where: { id: householdId }, select: { uniqueId: true } });
+      await audit({
+        action: status === AppointmentBookingStatus.CANCELLED ? "booking.cancel" : "booking.status",
+        summary: `Changed a booking for ${h?.uniqueId ? `household ${h.uniqueId}` : "a household"} from ${previousStatus.toLowerCase()} to ${status.toLowerCase()}`,
+        entityType: "booking",
+        entityId: bookingId,
+        entityLabel: h?.uniqueId ?? null,
+        details: { householdId, from: previousStatus, to: status, declineReason: parsed.data.declineReason || null },
+      });
+    }
     return {
       datedRequest: requestForClient(result.datedRequest),
       removedRequestId: result.removedRequestId,
@@ -385,6 +399,15 @@ export async function deleteBooking(householdId: string, formData: FormData) {
       if (booking.datedRequestId)
         await tx.datedRequest.delete({ where: { id: booking.datedRequestId } });
       return booking.datedRequestId;
+    });
+    const h = await prisma.household.findUnique({ where: { id: householdId }, select: { uniqueId: true } });
+    await audit({
+      action: "booking.delete",
+      summary: `Deleted a booking for ${h?.uniqueId ? `household ${h.uniqueId}` : "a household"}`,
+      entityType: "booking",
+      entityId: bookingId,
+      entityLabel: h?.uniqueId ?? null,
+      details: { householdId },
     });
     return { removedRequestId };
   } catch (err) {

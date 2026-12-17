@@ -1,3 +1,4 @@
+import { audit } from "#lib/server/audit.ts";
 import { z } from "zod";
 import prisma from "#lib/prisma.ts";
 import { volunteerSchema } from "#lib/formschemas/volunteer.ts";
@@ -171,6 +172,14 @@ export async function submitApplication(
     return fail(500, "Something went wrong. Please try again, or contact us.");
   }
 
+  await audit({
+    action: "volunteer.apply",
+    summary: `${d.firstName} ${d.lastName} applied to volunteer on the public sign-up page`,
+    entityType: "volunteer",
+    entityLabel: `${d.firstName} ${d.lastName}`,
+    actor: { name: "Public sign-up" },
+    ip,
+  });
   await notifyPermission(MANAGERS, {
     subject: "New volunteer application",
     body: `${d.firstName} ${d.lastName} applied to volunteer on the sign-up page.`,

@@ -5,6 +5,8 @@ import prisma from "#lib/prisma.ts";
 import { sequence, type Handle } from "@sveltejs/kit/hooks";
 import { CSP_ENFORCE } from "$app/env/private";
 import { BETTER_AUTH_URL } from "$app/env/private";
+import { requestContext } from "#lib/server/requestContext.ts";
+import { audit } from "#lib/server/audit.ts";
 
 type RolePermission = { permissionId: string };
 type RoleEntry = { role: { permissions: RolePermission[] } };
@@ -52,6 +54,14 @@ async function handleAuthentication({ event, resolve }: Parameters<Handle>[0]) {
       id: authSession.session.id,
       expiresAt: authSession.session.expiresAt,
     };
+    // lets the audit log say who did something
+    const ctx = requestContext.getStore();
+    if (ctx)
+      ctx.actor = {
+        id: authSession.user.id,
+        name: authSession.user.name,
+        email: authSession.user.email,
+      };
   } else {
     event.locals.user = null;
     event.locals.session = null;
@@ -172,12 +182,53 @@ async function authorizationHandle({event, resolve} : {event:any, resolve:any}) 
 }
 */
 
+// Everything below runs inside this, so the audit log can find out who and where without being passed the request.
+const handleRequestContext: Handle = ({ event, resolve }) => {
+  let ip: string | undefined;
+  try {
+    ip = event.getClientAddress();
+  } catch {
+    // not available while prerendering
+  }
+  return requestContext.run(
+    { ip, userAgent: event.request.headers.get("user-agent") ?? undefined },
+    async () => {
+      const response = await resolve(event);
+      if (response.status === 403) await auditRefused(event.request.method, event.url.pathname, ip);
+      return response;
+    },
+  );
+};
+
+// A refused request (403): someone without the permission for a page or action, or a request the
+// framework's own checks turned away. The same person, address and path is recorded at most once a
+// minute, so a script hammering a page can't flood the log.
+const recentRefusals = new Map<string, number>();
+async function auditRefused(method: string, path: string, ip: string | undefined) {
+  const ctx = requestContext.getStore();
+  const key = `${ctx?.actor?.id ?? ""}|${ip ?? ""}|${method}|${path}`;
+  const now = Date.now();
+  if (now - (recentRefusals.get(key) ?? 0) < 60_000) return;
+  recentRefusals.set(key, now);
+  if (recentRefusals.size > 5000)
+    for (const [k, t] of recentRefusals) if (now - t >= 60_000) recentRefusals.delete(k);
+  await audit({
+    action: "access.denied",
+    outcome: "denied",
+    summary: `${ctx?.actor?.name ?? "Someone who is not signed in"} was refused access to ${method} ${path}`,
+    entityType: "path",
+    entityLabel: path,
+    details: { method, path },
+  });
+}
+
 const handleBetterAuth: Handle = async ({ event, resolve }) => {
   return svelteKitHandler({ event, resolve, auth, building });
 };
 
 //export const handle: Handle = sequence(handleAuthentication, handleBetterAuth);
 export const handle: Handle = sequence(
+  handleRequestContext,
   handleSecurityHeaders,
   handleAuthentication,
   handleBetterAuth,

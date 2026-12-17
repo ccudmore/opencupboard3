@@ -770,3 +770,29 @@ model VolunteerSkill {
   @@index([roleId])
   @@map("volunteer_skill")
 }
+
+// Who did what and when, for key or sensitive operations (Admin > Audit log). Rows are only ever added.
+// The person and the thing acted on are stored as text as well as ids, so a record still reads correctly
+// after that user or record has been deleted.
+model AuditLog {
+  id          String   @id @default(cuid())
+  at          DateTime @default(now())
+  actorId     String? // not a relation: records outlive the user
+  actorName   String?
+  actorEmail  String?
+  action      String // area.verb, for example "user.status" or "volunteer.approve"
+  outcome     String   @default("success") // success, failure or denied
+  entityType  String? // for example "user", "volunteer", "household"
+  entityId    String?
+  entityLabel String? // a name to show, as it was at the time
+  summary     String
+  details     Json?
+  ip          String?
+  userAgent   String?
+
+  @@index([at])
+  @@index([actorId, at])
+  @@index([action, at])
+  @@index([entityType, entityId])
+  @@map("audit_log")
+}

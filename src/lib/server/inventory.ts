@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { audit } from "#lib/server/audit.ts";
 import prisma from "#lib/prisma.ts";
 import type { Prisma } from "#prisma/client";
 
@@ -257,7 +258,10 @@ export async function deleteCategory(id: string): Promise<Result> {
     );
   }
   try {
-    await prisma.inventoryCategory.deleteMany({ where: { id } });
+    const cat = await prisma.inventoryCategory.findUnique({ where: { id }, select: { name: true } });
+    const { count } = await prisma.inventoryCategory.deleteMany({ where: { id } });
+    if (count > 0)
+      await audit({ action: "inventory.category-delete", summary: `Deleted the inventory category ${cat?.name ?? id}`, entityType: "inventory-category", entityId: id, entityLabel: cat?.name });
   } catch (err) {
     // P2003: an item or category was added a moment ago
     if ((err as { code?: string })?.code === "P2003")
@@ -433,6 +437,9 @@ export async function updateItem(
 }
 
 export async function deleteItem(id: string): Promise<Result> {
-  await prisma.inventoryItem.deleteMany({ where: { id } }); // already gone is fine
+  const item = await prisma.inventoryItem.findUnique({ where: { id }, select: { name: true } });
+  const { count } = await prisma.inventoryItem.deleteMany({ where: { id } }); // already gone is fine
+  if (count > 0)
+    await audit({ action: "inventory.item-delete", summary: `Deleted the inventory item ${item?.name ?? id}`, entityType: "inventory-item", entityId: id, entityLabel: item?.name });
   return { ok: true };
 }

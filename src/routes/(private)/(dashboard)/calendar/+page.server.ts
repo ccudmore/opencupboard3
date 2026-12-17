@@ -1,3 +1,4 @@
+import { audit } from "#lib/server/audit.ts";
 import type {
   CalendarCategory,
   CalendarEvent,
@@ -501,8 +502,10 @@ async function saveEvents(
     const db = await prisma.event.findUnique({
       where: { id },
       select: {
+        title: true,
+        startTime: true,
         category: { select: { name: true } },
-        _count: { select: { appointments: true } },
+        _count: { select: { appointments: true, assignments: true } },
       },
     });
     if (!db) continue;
@@ -512,6 +515,14 @@ async function saveEvents(
       prisma.volunteerAssignments.deleteMany({ where: { eventId: id } }),
       prisma.event.delete({ where: { id } }),
     ]);
+    await audit({
+      action: "event.delete",
+      summary: `Deleted the ${db.category.name} event ${db.title ?? ""} on ${db.startTime.toISOString().slice(0, 10)}`.replace("  ", " "),
+      entityType: "event",
+      entityId: id,
+      entityLabel: db.title ?? db.category.name,
+      details: { assignmentsRemoved: db._count.assignments },
+    });
   }
   return null;
 }

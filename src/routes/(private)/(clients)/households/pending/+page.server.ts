@@ -231,6 +231,7 @@ export const actions: Actions = {
       householdId,
       HouseholdStatus.ARCHIVED,
       locals.user?.id,
+      { rejected: true, reason: reason || null },
     );
     return { householdId };
   },

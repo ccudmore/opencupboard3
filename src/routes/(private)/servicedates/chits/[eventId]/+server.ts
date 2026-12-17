@@ -1,3 +1,4 @@
+import { audit } from "#lib/server/audit.ts";
 import { error } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import { TIMEZONE } from "$app/env/private";
@@ -277,6 +278,13 @@ ${summary}
 ${pages.length ? pages.join("\n") : '<p class="empty">This service date has no appointments yet.</p>'}
 </body></html>`;
 
+  await audit({
+    action: "report.chits",
+    summary: `Created the chits (client names, addresses and requests) for the service date on ${event.startTime.toISOString().slice(0, 10)}`,
+    entityType: "event",
+    entityId: params.eventId,
+    entityLabel: event.title ?? event.startTime.toISOString().slice(0, 10),
+  });
   return new Response(html, {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
   });

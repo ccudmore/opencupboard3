@@ -1,4 +1,5 @@
 import { fail } from "@sveltejs/kit";
+import { audit } from "#lib/server/audit.ts";
 import { z } from "zod";
 import prisma from "#lib/prisma.ts";
 import { STATE_DISPLAY_NAME } from "$app/env/public";
@@ -74,6 +75,7 @@ export async function createSite(
     const site = await prisma.site.create({
       data: { ...parsed.data, createdBy: actorId },
     });
+    await audit({ action: "config.site-create", summary: `Added the site ${site.name}`, entityType: "site", entityId: site.id, entityLabel: site.name });
     return { siteId: site.id };
   } catch (err) {
     return handleError(err);
@@ -89,7 +91,8 @@ export async function updateSite(formData: FormData) {
     return fail(400, { message: parsed.error.issues[0].message });
   const { siteId, ...data } = parsed.data;
   try {
-    await prisma.site.update({ where: { id: siteId }, data });
+    const site = await prisma.site.update({ where: { id: siteId }, data });
+    await audit({ action: "config.site-update", summary: `Changed the site ${site.name}`, entityType: "site", entityId: siteId, entityLabel: site.name });
     return { siteId };
   } catch (err) {
     if ((err as { code?: string })?.code === "P2025")
@@ -119,6 +122,7 @@ export async function deleteSite(formData: FormData) {
       });
     }
     await prisma.site.delete({ where: { id: siteId } });
+    await audit({ action: "config.site-delete", summary: `Deleted the site ${site.name}`, entityType: "site", entityId: siteId, entityLabel: site.name });
     return { deleted: true };
   } catch (err) {
     // a row that arrived after the check, blocked by the database

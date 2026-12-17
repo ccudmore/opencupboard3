@@ -1,3 +1,4 @@
+import { audit } from "#lib/server/audit.ts";
 import prisma from "#lib/prisma.ts";
 import {
   DEFAULT_CONTENT,
@@ -29,11 +30,24 @@ export async function saveSignupContent(input: unknown, userId?: string | null) 
       create: { key: KEY, content: diff as never, updatedBy: userId ?? null },
       update: { content: diff as never, updatedBy: userId ?? null },
     });
+  await audit({
+    action: "config.signup-content",
+    summary: diff === null ? "Saved the volunteer sign-up page with the built-in wording" : "Changed the wording or questions of the volunteer sign-up page",
+    entityType: "signup-page",
+    entityLabel: "Volunteer sign-up",
+    details: { questions: content.questions.length },
+  });
   return { ok: true as const };
 }
 
 /** Goes back to the built-in wording. */
 export async function resetSignupContent() {
   await prisma.signupContent.deleteMany({ where: { key: KEY } });
+  await audit({
+    action: "config.signup-content",
+    summary: "Restored the built-in wording of the volunteer sign-up page",
+    entityType: "signup-page",
+    entityLabel: "Volunteer sign-up",
+  });
   return { ok: true as const, content: structuredClone(DEFAULT_CONTENT) };
 }

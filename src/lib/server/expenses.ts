@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { audit } from "#lib/server/audit.ts";
 import prisma from "#lib/prisma.ts";
 import type { Prisma } from "#prisma/client";
 import type {
@@ -244,6 +245,7 @@ export async function deleteReceipt(
       "Receipts can only be removed while the expense is pending.",
     );
   await prisma.expenseReceipt.deleteMany({ where: { id: receiptId } });
+  await audit({ action: "expense.receipt-delete", summary: "Deleted an expense receipt", entityType: "expense-receipt", entityId: receiptId });
   return { ok: true };
 }
 
@@ -426,6 +428,14 @@ export async function decide(
     },
   });
 
+  await audit({
+    action: "expense.decision",
+    summary: `Set the expense at ${before.vendor} (${money(before.amountCents)}) to ${d.status.toLowerCase()}`,
+    entityType: "expense",
+    entityId: expenseId,
+    entityLabel: before.vendor,
+    details: { from: before.status, to: d.status, note: d.reviewNote || null, reimbursedOn: reimbursedOn?.toISOString().slice(0, 10) ?? null, method },
+  });
   if (
     before.status !== d.status &&
     d.status !== "PENDING" &&
