@@ -8,6 +8,7 @@
 		Helper,
 		Input,
 		Label,
+		Modal,
 		Search,
 		Select,
 		Table,
@@ -60,6 +61,8 @@
 	});
 
 	const statusName = (s: string) => STATUS_ITEMS.find((i) => i.value === s)?.name ?? s;
+	const fmtDateTime = (d: Date | null) =>
+		d ? new Date(d).toLocaleString('en-CA', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
 	const fmtDate = (d: Date) => new Date(d).toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' });
 
 	/** A form with the same field repeated, which is how the chosen role ids are sent. */
@@ -172,6 +175,26 @@
 		}
 	}
 
+	// Sign a user out everywhere
+	let signOutOpen = $state(false);
+	let signOutBusy = $state(false);
+
+	async function signOut() {
+		if (!editing) return;
+		signOutBusy = true;
+		const result = await callAction('signOutUser', formWith({ userId: editing.id }));
+		signOutBusy = false;
+		signOutOpen = false;
+		if (!result.ok) {
+			editError = result.message;
+			await refreshAll(); // they may have signed out on their own in the meantime
+			return;
+		}
+		editError = '';
+		toast(`${editing.name} was signed out`);
+		await refreshAll();
+	}
+
 	/** Pressing Enter in a field must not do anything unexpected. */
 	const ignoreEnter = (e: KeyboardEvent) => e.key === 'Enter' && e.preventDefault();
 </script>
@@ -184,6 +207,14 @@
 			<span class="text-sm text-gray-500 dark:text-gray-400">No roles</span>
 		{/each}
 	</div>
+{/snippet}
+
+{#snippet signedInBadge(user: (typeof data.users)[number])}
+	{#if user.signedIn.count > 0}
+		<Badge color="green">Signed in{user.signedIn.count > 1 ? ` (${user.signedIn.count} sessions)` : ''}</Badge>
+	{:else}
+		<span class="text-sm text-gray-500 dark:text-gray-400">No</span>
+	{/if}
 {/snippet}
 
 <div class="flex flex-col gap-3 p-4 md:flex-row md:items-center">
@@ -208,6 +239,7 @@
 				<TableHeadCell scope="col">Email</TableHeadCell>
 				<TableHeadCell scope="col">Roles</TableHeadCell>
 				<TableHeadCell scope="col">Status</TableHeadCell>
+				<TableHeadCell scope="col">Signed in</TableHeadCell>
 			</TableHead>
 			<TableBody class="divide-y">
 				{#each data.users as user (user.id)}
@@ -218,6 +250,7 @@
 						<TableBodyCell>
 							<Badge color={user.status === 'ACTIVE' ? 'green' : 'gray'}>{statusName(user.status)}</Badge>
 						</TableBodyCell>
+						<TableBodyCell>{@render signedInBadge(user)}</TableBodyCell>
 					</TableBodyRow>
 				{/each}
 			</TableBody>
@@ -234,7 +267,10 @@
 							<div class="truncate font-semibold text-gray-900 dark:text-white">{user.name}</div>
 							<div class="truncate hint">{user.email}</div>
 						</div>
-						<Badge color={user.status === 'ACTIVE' ? 'green' : 'gray'}>{statusName(user.status)}</Badge>
+						<div class="flex flex-col items-end gap-1">
+							<Badge color={user.status === 'ACTIVE' ? 'green' : 'gray'}>{statusName(user.status)}</Badge>
+							{@render signedInBadge(user)}
+						</div>
 					</div>
 					<div class="mt-2">{@render roleBadges(user)}</div>
 				</button>
@@ -308,6 +344,25 @@
 				<p class="error-text" role="alert">{editError}</p>
 			{/if}
 
+			<!-- Signed in -->
+			<section class="space-y-2">
+				<h4 class="text-sm font-medium">Signed in</h4>
+				{#if editing.signedIn.count > 0}
+					<p class="text-sm">
+						<Badge color="green">Signed in</Badge>
+						{editing.signedIn.count === 1 ? '1 session' : `${editing.signedIn.count} sessions`}, last refreshed {fmtDateTime(editing.signedIn.lastSeen)}
+					</p>
+					{#if isSelf}
+						<Helper>This is you. Use Sign out in the menu to end your own session.</Helper>
+					{:else}
+						<Button type="button" outline color="red" disabled={busy !== null || signOutBusy} onclick={() => (signOutOpen = true)}>Sign out everywhere</Button>
+						<Helper>They are signed out of every device straight away and need to sign in again.</Helper>
+					{/if}
+				{:else}
+					<p class="text-sm text-gray-500 dark:text-gray-400">Not signed in.</p>
+				{/if}
+			</section>
+
 			<!-- Status -->
 			<section class="space-y-2">
 				<h4 class="text-sm font-medium">Status</h4>
@@ -365,3 +420,15 @@
 		</div>
 	{/if}
 </Drawer>
+
+<Modal title="Sign this user out?" bind:open={signOutOpen} size="sm">
+	{#if editing}
+		<p>
+			<strong>{editing.name}</strong> will be signed out of every device straight away. Anything they have not saved is lost, and they need to sign in again to continue.
+		</p>
+		<div class="mt-4 flex gap-2">
+			<Button color="red" disabled={signOutBusy} onclick={signOut}>{signOutBusy ? 'Signing out…' : 'Sign out'}</Button>
+			<Button outline color="dark" onclick={() => (signOutOpen = false)}>Cancel</Button>
+		</div>
+	{/if}
+</Modal>

@@ -200,6 +200,44 @@ export async function setUserStatus(
   }
 }
 
+const signOutSchema = z.object({ userId: z.string().min(1) });
+
+/** Ends every session of a user, so they have to sign in again. */
+export async function signOutUser(
+  actorId: string | undefined,
+  formData: FormData,
+) {
+  const parsed = signOutSchema.safeParse({ userId: text(formData, "userId") });
+  if (!parsed.success) return fail(400, { message: "Invalid request." });
+  const { userId } = parsed.data;
+  if (userId === actorId)
+    return fail(400, { message: "You can't sign yourself out here. Use Sign out in the menu." });
+
+  try {
+    const target = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { name: true, email: true },
+    });
+    if (!target) return fail(404, { message: "That user no longer exists." });
+
+    const { count } = await prisma.session.deleteMany({ where: { userId } });
+    if (count === 0)
+      return fail(409, { message: `${target.name} is not signed in.` });
+
+    await audit({
+      action: "user.force-logout",
+      summary: `Signed ${target.name} out everywhere`,
+      entityType: "user",
+      entityId: userId,
+      entityLabel: target.name,
+      details: { email: target.email, sessionsEnded: count },
+    });
+    return { ok: true, sessionsEnded: count };
+  } catch (err) {
+    return handleError(err);
+  }
+}
+
 /** Makes the user's roles exactly the chosen ones. */
 export async function setUserRoles(formData: FormData) {
   const userId = text(formData, "userId");

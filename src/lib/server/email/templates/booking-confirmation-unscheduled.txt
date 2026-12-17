@@ -5,6 +5,7 @@ Hello {{firstNames}},
 We have added your household to our list with {{organization}}. No appointment time has been set yet, and we will contact you when one is available.
 
 {{specialRequestSection}}
+{{idCheckSection}}
 If you have any questions, please contact us.
 
 Thank you,

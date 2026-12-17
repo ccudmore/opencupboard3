@@ -9,6 +9,7 @@ Time: {{time}}
 Location: {{location}}
 
 {{specialRequestSection}}
+{{idCheckSection}}
 If you need to change or cancel your appointment, please contact us as soon as you can.
 
 Thank you,

@@ -2,6 +2,7 @@ import { HouseholdStatus, type Prisma } from "./src/generated/prisma/client.js";
 import prisma from "./db.js";
 import { seedReferenceData } from "./reference-data.js";
 import { createUserWithPassword } from "./users.js";
+import { communityTableSignupContent } from "./sample-signup-content.ts";
 import { addressQuery, lookupAddress } from "../src/lib/geocodeLookup.ts";
 import {
   EventStatus,
@@ -157,6 +158,9 @@ async function main() {
     await createUserWithPassword({ ...u, password: SAMPLE_PASSWORD });
     console.log(`Created user ${u.email} (${u.roleNames.join(", ")})`);
   }
+
+  // Before the "already loaded" check so that re-running the seed fills it in on an existing sample database
+  await seedSignupContent();
 
   if (await prisma.household.findUnique({ where: { id: HOUSEHOLD_ID } })) {
     console.log(
@@ -381,6 +385,18 @@ async function main() {
     ],
   });
   console.log("Created sample contacts");
+}
+
+/**
+ * Puts The Community Table's volunteer sign-up wording in place of the generic built-in text.
+ * Only when nothing has been saved yet, so wording edited in Admin is never overwritten.
+ */
+async function seedSignupContent() {
+  await prisma.signupContent.upsert({
+    where: { key: "volunteer-signup" },
+    create: { key: "volunteer-signup", content: communityTableSignupContent as never },
+    update: {},
+  });
 }
 
 main()

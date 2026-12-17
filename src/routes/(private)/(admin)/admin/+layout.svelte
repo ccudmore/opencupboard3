@@ -2,7 +2,7 @@
 	import PageBreadcrumb from '#lib/components/PageBreadcrumb.svelte';
 	import { page } from '$app/state';
 	
-	import { UsersGroupSolid, AwardOutline, MapPinOutline, CalendarMonthOutline, UserHeadsetOutline, EditOutline, FileSearchOutline, ShieldOutline, } from 'flowbite-svelte-icons';
+	import { UsersGroupSolid, AwardOutline, MapPinOutline, CalendarMonthOutline, UserHeadsetOutline, EditOutline, ShieldOutline, } from 'flowbite-svelte-icons';
 
 	let { children, data } = $props();
 
@@ -13,7 +13,7 @@
 		{ href: '/admin/sites', label: 'Sites', icon: MapPinOutline },
 		{ href: '/admin/event-categories', label: 'Event categories', icon: CalendarMonthOutline },
 		{ href: '/admin/volunteer-roles', label: 'Volunteer roles', icon: UserHeadsetOutline },
-		{ href: '/admin/volunteer-signup', label: 'Volunteer sign-up', icon: EditOutline, FileSearchOutline },
+		{ href: '/admin/volunteer-signup', label: 'Volunteer sign-up', icon: EditOutline },
 		{ href: '/admin/audit', label: 'Audit', icon: ShieldOutline, permission: 'view-audit' },
 	];
 

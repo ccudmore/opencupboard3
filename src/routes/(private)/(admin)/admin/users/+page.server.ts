@@ -11,6 +11,7 @@ import {
   setUserStatus,
   setUserRoles,
   setUserPassword,
+  signOutUser,
 } from "#lib/server/adminActions.ts";
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -44,5 +45,9 @@ export const actions: Actions = {
       locals.session?.id,
       await request.formData(),
     );
+  },
+  signOutUser: async ({ request, locals, url }) => {
+    requirePermission(locals?.user?.permissions, url, [ADMIN_PERMISSION]);
+    return signOutUser(locals.user?.id, await request.formData());
   },
 };

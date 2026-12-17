@@ -4,6 +4,7 @@ import type { Prisma } from "#prisma/client";
 import { TIMEZONE } from "$app/env/private";
 import { ORGANIZATION_NAME } from "$app/env/public";
 import { isMailConfigured, sendMail } from "./mailer";
+import { memberNeedsIdCheck } from "#lib/utils.ts";
 import { renderTemplate, type TemplateVars } from "./templates";
 
 export const emailBookingInclude = {
@@ -67,7 +68,11 @@ export function recipientsFor(booking: EmailBooking): Recipient[] {
  * The values available to {{placeholders}} in a template.
  *   primaryNames, firstNames, date, time, endTime, serviceTitle, location,
  *   locationName, address, specialRequest, specialRequestSection,
- *   householdId, organization
+ *   householdId, organization, idCheckNames, idCheckSection
+ *
+ * idCheckNames lists the household members whose ID needs to be verified (as of the
+ * appointment day when there is one), and idCheckSection is a ready-made paragraph
+ * naming them. Both are empty when nobody needs a check.
  */
 export function buildVars(
   booking: EmailBooking,
@@ -85,6 +90,10 @@ export function buildVars(
   const timeFormat = new Intl.DateTimeFormat("en-CA", { timeStyle: "short", timeZone: options.timeZone });
   const address = [loc?.street, loc?.city].filter(Boolean).join(", ");
   const request = booking.datedRequest?.requestText?.trim() ?? "";
+  const idCheckNames = booking.household.members
+    .filter((m) => memberNeedsIdCheck(m, start ?? new Date()))
+    .map(fullName)
+    .filter(Boolean);
 
   return {
     primaryNames: joinNames(primaries.map(fullName)),
@@ -100,6 +109,10 @@ export function buildVars(
     specialRequestSection: request ? `Special request noted: ${request}\n` : "",
     householdId: booking.household.uniqueId ?? "",
     organization: options.organization,
+    idCheckNames: idCheckNames.map((n) => `  - ${n}`).join("\n"),
+    idCheckSection: idCheckNames.length
+      ? `Please bring photo ID for the following ${idCheckNames.length === 1 ? "person, whose ID" : "people, whose ID"} needs to be verified:\n${idCheckNames.map((n) => `  - ${n}`).join("\n")}\n`
+      : "",
   };
 }
 

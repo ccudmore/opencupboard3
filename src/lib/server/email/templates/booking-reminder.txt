@@ -9,6 +9,7 @@ Time: {{time}}
 Location: {{location}}
 
 {{specialRequestSection}}
+{{idCheckSection}}
 If you can no longer come, please contact us as soon as you can so that someone else can use your time.
 
 Thank you,

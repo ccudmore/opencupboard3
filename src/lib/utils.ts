@@ -45,17 +45,23 @@ export function nextIdVerificationDate(date: Date) {
   return formattedDate(new Date(date.getTime() + getIdValidityMillis()));
 }
 
-export function isIdVerificationNeeded(date: Date | undefined | null) {
-  const now = new Date().getTime();
-  return date == null || date.getTime() + getIdValidityMillis() < now;
+/** `asOf` is the day the ID would be checked (default: now), e.g. the day of an appointment. */
+export function isIdVerificationNeeded(
+  date: Date | undefined | null,
+  asOf: Date = new Date(),
+) {
+  return date == null || date.getTime() + getIdValidityMillis() < asOf.getTime();
 }
 
 /** Does this member's ID still need to be checked? Members who don't have to show ID never do. */
-export function memberNeedsIdCheck(m: {
-  mustShowId?: boolean | null;
-  idCheckDate?: Date | null;
-}) {
-  return m.mustShowId !== false && isIdVerificationNeeded(m.idCheckDate);
+export function memberNeedsIdCheck(
+  m: {
+    mustShowId?: boolean | null;
+    idCheckDate?: Date | null;
+  },
+  asOf: Date = new Date(),
+) {
+  return m.mustShowId !== false && isIdVerificationNeeded(m.idCheckDate, asOf);
 }
 
 export function calculateNextServiceDate(bookings: BookingWithAppointment[]) {

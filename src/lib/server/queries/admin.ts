@@ -42,7 +42,8 @@ export async function searchUsers({
     })),
   };
 
-  const [total, users] = await Promise.all([
+  const now = new Date();
+  const [total, found] = await Promise.all([
     prisma.user.count({ where }),
     prisma.user.findMany({
       where,
@@ -59,9 +60,26 @@ export async function searchUsers({
           select: { role: { select: { id: true, name: true, status: true } } },
           orderBy: { role: { name: "asc" } },
         },
+        // a session that has not expired means the person is signed in somewhere
+        sessions: {
+          where: { expiresAt: { gt: now } },
+          select: { updatedAt: true },
+        },
       },
     }),
   ]);
+
+  const users = found.map(({ sessions, ...u }) => ({
+    ...u,
+    signedIn: {
+      count: sessions.length,
+      // Better Auth refreshes a session at most once a day, so this is when it was last refreshed
+      lastSeen: sessions.reduce<Date | null>(
+        (latest, x) => (latest && latest > x.updatedAt ? latest : x.updatedAt),
+        null,
+      ),
+    },
+  }));
 
   return { users, total, page, pageSize, q: q.trim() };
 }
