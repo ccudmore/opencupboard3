@@ -112,7 +112,6 @@ export const volunteerSchema = z.object({
   languages: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
   // Only for someone who applied on the sign-up page and is not approved yet (status PENDING)
   applicantEmail: optionalEmail,
-  applicationNote: optionalText(3000),
   // The roles this volunteer may sign up for, by name (the server checks that they exist)
   skills: z.array(z.string().trim().min(1).max(100)).max(200).default([]),
 });

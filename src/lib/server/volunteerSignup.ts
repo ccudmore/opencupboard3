@@ -6,7 +6,7 @@ import { CAPTCHA_MESSAGE, verifyHuman } from "#lib/server/captcha.ts";
 import { tooMany } from "#lib/server/selfBooking.ts";
 import { getSkillRoles } from "#lib/server/eventConfig.ts";
 import { getSignupContent } from "#lib/server/signupContent.ts";
-import { plainText, type QuestionKey } from "#lib/volunteerSignupContent.ts";
+import { plainText } from "#lib/volunteerSignupContent.ts";
 
 // The public volunteer sign-up page. Nobody signs in: the application is saved as a volunteer with
 // status PENDING and no login. A volunteer manager reviews it (Volunteers > Pending applications);
@@ -39,14 +39,17 @@ const applicationSchema = volunteerSchema
       .min(1, "Enter your email address")
       .max(254)
       .pipe(z.email("Enter a valid email address")),
-    about: z.string().trim().max(3000).default(""),
-    languages: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
-    // the answer to each question that has one: a choice, or OTHER (with the text in `other`), or text
-    answers: z.record(z.string(), z.string().trim().max(3000)).default({}),
+    // choices from the languages list, and OTHER with the typed languages in `languagesOther`
+    languages: z.array(z.string().trim().min(1).max(60)).max(60).default([]),
+    languagesOther: z.string().trim().max(300).default(""),
+    // the questionnaire: by question id, a text or a list of choices (OTHER, with its text in `other`)
+    answers: z
+      .record(z.string(), z.union([z.string().max(3000), z.array(z.string().max(300)).max(60)]))
+      .default({}),
     other: z.record(z.string(), z.string().trim().max(300)).default({}),
   });
 
-/** What the page sends for "Other": the typed text is in `other`. */
+/** What the page sends for "Other": the typed text is in `other` (or `languagesOther`). */
 export const OTHER = "__other__";
 
 export async function signupOptions() {
@@ -73,55 +76,53 @@ export async function submitApplication(
   if (!parsed.success) return fail(400, parsed.error.issues[0].message);
   const d = parsed.data;
 
-  // The questions as the administrator has set them up decide what is required and what the choices are
+  // The wording and questionnaire as the administrator has set them up decide what is required and what the choices are
   const content = await getSignupContent();
-  const ask = (key: QuestionKey) => content.questions[key];
-  const name = (key: QuestionKey) => plainText(ask(key).label).slice(0, 80);
-  const missing = (key: QuestionKey) => fail(400, `Please answer: ${name(key)}`);
+  const bad = (what: string) => fail(400, `Please answer: ${plainText(what).slice(0, 80)}`);
 
-  if (ask("phone").required && !d.phone1) return missing("phone");
-  if (ask("about").required && !d.about) return missing("about");
+  if (content.phoneRequired && !d.phone1) return bad("Phone number");
+
+  const languages = [...new Set(d.languages.filter((l) => l !== OTHER))];
+  const allowed = new Set(content.languageChoices);
+  if (languages.some((l) => !allowed.has(l))) return bad(content.languagesLabel);
+  if (d.languages.includes(OTHER)) {
+    const typed = d.languagesOther
+      .split(/[,;]/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (!typed.length) return bad(content.languagesLabel);
+    languages.push(...typed.filter((l) => !languages.includes(l)));
+  }
+  if (content.languagesRequired && languages.length === 0) return bad(content.languagesLabel);
 
   const answers: { key: string; label: string; answer: string }[] = [];
-  const addAnswer = (key: QuestionKey, answer: string) =>
-    answers.push({ key, label: plainText(ask(key).label).slice(0, 300), answer });
-
-  for (const key of ["values", "mission", "foodHandling", "policeCheck"] as const) {
-    const q = ask(key);
-    let a = d.answers[key] ?? "";
-    if (a === OTHER) {
-      const typed = d.other[key] ?? "";
-      if (!q.allowOther || !typed) return missing(key);
-      a = `Other: ${typed}`;
-    } else if (a && !q.choices.includes(a)) return missing(key);
-    if (!a) {
-      if (q.required) return missing(key);
+  for (const q of content.questions) {
+    if (q.type === "statement") continue;
+    const raw = d.answers[q.id];
+    const typedOther = d.other[q.id] ?? "";
+    let answer = "";
+    if (q.type === "short" || q.type === "long") {
+      answer = typeof raw === "string" ? raw.trim() : "";
+    } else {
+      const picked = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter(
+        (x, i, all) => all.indexOf(x) === i,
+      );
+      if (q.type === "single" && picked.length > 1) return bad(q.label);
+      const parts: string[] = [];
+      for (const c of picked) {
+        if (c === OTHER) {
+          if (!q.allowOther || !typedOther) return bad(q.label);
+          parts.push(`Other: ${typedOther}`);
+        } else if (q.choices.includes(c)) parts.push(c);
+        else return bad(q.label);
+      }
+      answer = parts.join("; ");
+    }
+    if (!answer) {
+      if (q.required) return bad(q.label);
       continue;
     }
-    addAnswer(key, a);
-  }
-
-  // languages: choices, plus anything typed under "Other" (separated by commas)
-  const languages = [...new Set(d.languages.filter((l) => l !== OTHER))];
-  const typedLanguages = (d.languages.includes(OTHER) ? (d.other.languages ?? "") : "")
-    .split(/[,;]/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-  if (d.languages.includes(OTHER) && (!ask("languages").allowOther || !typedLanguages.length))
-    return missing("languages");
-  const allowedLanguages = new Set(ask("languages").choices);
-  if (languages.some((l) => !allowedLanguages.has(l))) return missing("languages");
-  languages.push(...typedLanguages.filter((l) => !languages.includes(l)));
-  if (ask("languages").required && languages.length === 0) return missing("languages");
-
-  if (d.other.shifts && ask("shifts").allowOther) addAnswer("shifts", `Other: ${d.other.shifts}`);
-  for (const key of ["interview", "extra"] as const) {
-    const a = d.answers[key] ?? "";
-    if (!a) {
-      if (ask(key).required) return missing(key);
-      continue;
-    }
-    addAnswer(key, a);
+    answers.push({ key: q.id, label: plainText(q.label).slice(0, 300), answer });
   }
 
   // Only roles that exist are kept
@@ -151,7 +152,6 @@ export async function submitApplication(
         firstName: d.firstName,
         lastName: d.lastName,
         applicantEmail: d.email,
-        applicationNote: d.about || null,
         applicationAnswers: answers,
         languages: languages.slice(0, 30),
         phone1: d.phone1 || null,

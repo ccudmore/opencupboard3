@@ -22,7 +22,7 @@
 <svelte:head>
 	<title>Admin</title>
 </svelte:head>
- 
+
 <PageBreadcrumb items={[{ label: 'Admin', href: '/admin' }]} bar />
 
 <div class="page-content">

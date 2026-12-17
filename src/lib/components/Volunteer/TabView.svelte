@@ -17,10 +17,10 @@
 
 <div class="tabs-scroll p-1">
 	<Tabs tabStyle="underline" divider={false} class="tabs-panel">
-		{#if data.status === 'PENDING'}
-			<TabItem open>
+		{#if data.status === 'PENDING' || data.answers.length || data.legacyNote}
+			<TabItem open={data.status === 'PENDING'}>
 				{#snippet titleSlot()}<div class="flex items-center gap-2"><ClipboardListSolid size="md" />Application</div>{/snippet}
-				<ApplicationTab {form} {errors} answers={data.answers} existingAccount={data.existingAccount} />
+				<ApplicationTab pending={data.status === 'PENDING'} answers={data.answers} legacyNote={data.legacyNote} existingAccount={data.existingAccount} />
 			</TabItem>
 		{/if}
 

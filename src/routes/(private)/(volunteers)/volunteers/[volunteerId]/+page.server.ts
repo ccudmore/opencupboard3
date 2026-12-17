@@ -142,6 +142,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
     form,
     status: volunteer.status,
     answers,
+    legacyNote: volunteer.applicationNote ?? "",
     existingAccount: !existing
       ? null
       : existing.volunteer
@@ -201,7 +202,7 @@ export const actions: Actions = {
     const form = await superValidate(request, zod4(volunteerSchema));
     if (!form.valid) return fail(400, { form });
 
-    const { availability, trainingCourses, skills, applicantEmail, applicationNote, ...fields } =
+    const { availability, trainingCourses, skills, applicantEmail, ...fields } =
       form.data;
     // the sign-up email and answer belong to an application: they only change while it is pending
     const current = await prisma.volunteer.findUnique({
@@ -209,7 +210,7 @@ export const actions: Actions = {
       select: { status: true },
     });
     const pendingFields =
-      current?.status === "PENDING" ? { applicantEmail, applicationNote } : {};
+      current?.status === "PENDING" ? { applicantEmail } : {};
     // skills are roles, stored by id
     const skillRoles = await prisma.eventRole.findMany({
       where: { name: { in: skills } },
