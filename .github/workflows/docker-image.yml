@@ -70,6 +70,12 @@ jobs:
             type=raw,value={{date 'YYYYMMDD'}}-{{sha}}
             type=raw,value=latest,enable={{is_default_branch}}
 
+      # Changes once a week (ISO year-week). Passed to the Dockerfile so the cached "apk upgrade" layer is
+      # rebuilt and picks up Alpine security fixes, which the image scan below fails on.
+      - name: Weekly package refresh key
+        id: refresh
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
       # Build once and keep it local so it can be scanned before anything is published.
       - name: Build image (not pushed)
         uses: docker/build-push-action@v7
@@ -78,6 +84,8 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: opencupboard3:ci
+          build-args: |
+            APK_REFRESH=${{ steps.refresh.outputs.week }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -98,4 +106,6 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
+          build-args: |
+            APK_REFRESH=${{ steps.refresh.outputs.week }}
           cache-from: type=gha

@@ -256,7 +256,7 @@
 							<Helper class="field-help">Only active clients who are eligible for {service.date} are listed.</Helper>
 							<Label for={`request-${a.id}`} class="mt-3">Special request (optional)</Label>
 							<Textarea id={`request-${a.id}`} rows={2} maxlength={1000} placeholder="" bind:value={specialRequest} />
- 
+
 							{#if taken}
 								<Alert color="yellow" class="mt-3">
 									<div class="font-medium">{taken.message}</div>

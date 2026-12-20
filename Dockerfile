@@ -7,8 +7,13 @@ ARG NODE_VERSION=24
 FROM node:${NODE_VERSION}-alpine AS base
 WORKDIR /app
 # Pick up Alpine security fixes released since the node image was built (the image scan fails
-# on fixed HIGH/CRITICAL findings, e.g. busybox), then add what the Prisma CLI (db push) needs
-RUN apk upgrade --no-cache \
+# on fixed HIGH/CRITICAL findings, e.g. busybox), then add what the Prisma CLI (db push) needs.
+# The layer cache only looks at this command's text, not at what the Alpine mirrors now hold, so an
+# old cached layer would keep the old packages. CI passes a value that changes weekly (APK_REFRESH),
+# which makes this layer rebuild and fetch the newest fixes.
+ARG APK_REFRESH=none
+RUN echo "Alpine package refresh: ${APK_REFRESH}" \
+ && apk upgrade --no-cache \
  && apk add --no-cache openssl
 
 # --- All dependencies (incl. dev) + Prisma client generation ---
