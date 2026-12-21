@@ -740,6 +740,9 @@ model EventCategory {
 model EventRole {
   id          String                 @id @default(cuid())
   name        String                 @unique
+  /// true: volunteers can pick this role themselves when they sign up. false: internal only, only
+  /// volunteer administrators give it (Admin > Volunteer roles).
+  selfSelectable Boolean            @default(true)
   categories  EventCategoryRole[]
   assignments VolunteerAssignments[]
   needs       EventVolunteerNeed[]

@@ -78,6 +78,7 @@ export async function listEventConfig() {
     roles: roles.map((r) => ({
       id: r.id,
       name: r.name,
+      selfSelectable: r.selfSelectable,
       categories: r.categories.length,
       assignments: r._count.assignments,
       needs: r._count.needs,
@@ -261,6 +262,33 @@ export async function renameRole(formData: FormData) {
   try {
     await prisma.eventRole.update({ where: { id: roleId }, data: { name } });
     return { roleId };
+  } catch (err) {
+    if ((err as { code?: string })?.code === "P2025") return notFound("role");
+    return handleError(err);
+  }
+}
+
+/** Whether volunteers can choose this role themselves when they sign up (false: internal only). */
+export async function setRoleSelfSelectable(formData: FormData) {
+  const roleId = text(formData, "roleId");
+  const selfSelectable = text(formData, "selfSelectable") === "true";
+  try {
+    const role = await prisma.eventRole.update({
+      where: { id: roleId },
+      data: { selfSelectable },
+      select: { name: true },
+    });
+    await audit({
+      action: "config.volunteer-role-visibility",
+      summary: selfSelectable
+        ? `Volunteers can now choose the role ${role.name} when they sign up`
+        : `Made the volunteer role ${role.name} internal only`,
+      entityType: "volunteer-role",
+      entityId: roleId,
+      entityLabel: role.name,
+      details: { selfSelectable },
+    });
+    return { roleId, selfSelectable };
   } catch (err) {
     if ((err as { code?: string })?.code === "P2025") return notFound("role");
     return handleError(err);

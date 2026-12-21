@@ -54,7 +54,7 @@ const applicationSchema = volunteerSchema
 export const OTHER = "__other__";
 
 export async function signupOptions() {
-  return { skillRoles: await getSkillRoles(), content: await getSignupContent() };
+  return { skillRoles: await getSkillRoles({ selfSelectableOnly: true }), content: await getSignupContent() };
 }
 
 /** Saves an application. A repeat from someone already volunteering or already waiting is quietly accepted without making a second one. */
@@ -126,9 +126,9 @@ export async function submitApplication(
     answers.push({ key: q.id, label: plainText(q.label).slice(0, 300), answer });
   }
 
-  // Only roles that exist are kept
+  // Only roles that exist and that volunteers may choose themselves are kept (internal roles are ignored)
   const roles = await prisma.eventRole.findMany({
-    where: { name: { in: d.skills } },
+    where: { name: { in: d.skills }, selfSelectable: true },
     select: { id: true },
   });
 

@@ -6,6 +6,7 @@ import {
   deleteRole,
   listEventConfig,
   renameRole,
+  setRoleSelfSelectable,
 } from "#lib/server/eventCategories.ts";
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -25,4 +26,5 @@ export const actions: Actions = {
   createRole: guarded(createRole),
   renameRole: guarded(renameRole),
   deleteRole: guarded(deleteRole),
+  setRoleSelfSelectable: guarded(setRoleSelfSelectable),
 };

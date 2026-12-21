@@ -29,10 +29,18 @@ export async function getRoleMap(): Promise<Map<string, string[]>> {
   );
 }
 
-/** Every role that some kind of event offers, once each. A volunteer's skills are chosen from these. */
-export async function getSkillRoles(): Promise<string[]> {
+/**
+ * Every role that some kind of event offers, once each. A volunteer's skills are chosen from these.
+ * `selfSelectableOnly` leaves out the internal roles, for what volunteers themselves can choose.
+ */
+export async function getSkillRoles(
+  options: { selfSelectableOnly?: boolean } = {},
+): Promise<string[]> {
   const roles = await prisma.eventRole.findMany({
-    where: { categories: { some: { category: { active: true } } } },
+    where: {
+      categories: { some: { category: { active: true } } },
+      ...(options.selfSelectableOnly ? { selfSelectable: true } : {}),
+    },
     select: { name: true },
     orderBy: { name: "asc" },
   });
